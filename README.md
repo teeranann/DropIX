@@ -1,0 +1,180 @@
+# YodYod — drop shape analysis software
+
+A desktop app (Python · Tkinter · OpenCV · SciPy) for **drop-shape analysis** from images
+and videos: contact angle, **sliding angle** and surface tension. YodYod (from Thai หยด ๆ, "drops") is the
+successor of CASTA v2 (Contact Angle & Surface Tension Analyzer); everything CASTA v2 did is still here.
+
+- **Tilting stage → sliding angle** (new, Step 7): the tilt of every frame, the moment the drop goes, the sliding
+  angle; with contact-line tracking also the advancing and receding angles just before the drop slides
+
+- **Sessile drop → contact angle**, fully automatic (baseline, drop edge, fit), on one frame or on **every frame of
+  a video**; nine fits: **Young–Laplace** (recommended), Young–Laplace L/R (asymmetric drops), Parabola,
+  Polynomial, Robust, Conic L/R, Ellipse, Circle, Height–width, and **⚖ Compare all fits** side by side
+- **Pendant drop → surface tension**
+  - **Route A** two-diameter method γ = Δρ g DE² / H with 1/H = a·S^b. Default constants are the
+    exact fit to the Bashforth–Adams tables (a = 0.3136, b = −2.636); the teaching constants
+    (a = 0.345, b = −2.5) are kept as a preset for comparison (they overestimate γ by 5–9 %).
+  - **Route B (new, recommended)** full axisymmetric **Young–Laplace fit** of the sub-pixel drop
+    contour (R0, Bo, apex) → γ = Δρ g R0²/Bo, with rms residual and overlay of the fitted profile.
+  - **Auto scale** from the sub-pixel width of the needle in the same image (enter the needle OD).
+  - **Batch** (new): several videos → every drop detected automatically → frame at a chosen
+    fraction of the drop time fitted → per-drop and per-video CSV → **γ–ln c isotherm, CMC,
+    Γmax and A_min** (two straight lines with free slopes, points within 10 % of the CMC not fitted; Gibbs equation).
+
+## New in YodYod 1.0: sliding angle (25 November 2026)
+Method of Nongnual, Kaewpirom & Damnong, *ACS Omega* 2022, 7, 13178 (MATLAB `slidingangle.m` v2.2), in Python, with
+these additions. Engine `yodyod_sa.py` (no GUI), window `yodyod_slide.py`, tests `test_yodyod_sa.py`.
+
+1. **Tilt of every frame** (θ_T), from one of these sources:
+   - **Picture**: the straight edge of the stage in a strip along the left (or right) side and the top of the picture,
+     compared with the first frame.
+     - The edge points are sub-pixel, found with RANSAC and then fitted by total least squares, so the line also works
+       up to 90°. v2.2 fitted y = a x + b, which fails near vertical and was cut at 85°.
+     - The strip is 15 % of the width (100 px on the 684 px picture of the paper). The side is found automatically.
+   - **Table log**: the table angle DSA Camera writes in `<video>_times.csv` (column `table_deg`). This is needed when
+     the camera tilts with the table, because then nothing turns in the picture.
+   - **Speed**: speed × time, entered by hand.
+
+   A straight line θ_T = v t + c through the frames between 1° and 85° gives the speed (°/s and °/frame), its scatter
+   and the lag. The program warns when the speed is not constant.
+2. **When the drop goes**, by one of two methods:
+   - **Brightness** (the published method): peaks of the frame-to-frame difference and gradient of the summed picture,
+     with the rules of v2.2. The last peak is taken. Every peak is listed and another one can be chosen.
+   - **Contact line** (new, optional; crop the drop):
+     - Every frame is turned back by its tilt about the pivot of the stage (the pivot is found from the stage lines).
+     - The contact points are then found with `yodyod_ca`. The drop slides when the rear (uphill) contact point moves
+       downhill.
+     - The advancing (front) and receding (rear) angles come from the 3 frames before that (Young–Laplace L/R).
+     - The Furmidge balance m g sin SA = k γ w (cos θR − cos θA) gives k as a check (scale, γ and ρ needed).
+3. **SA** = v t_S + c, as in the paper. The tilt measured in that frame is shown next to it.
+
+Accuracy (`test_yodyod_sa.py`):
+- **Stage line**: within 0.011° from 0° to 90°.
+- **Synthetic sliding drop** (true SA 30.0°, 0.16°/frame):
+  - Contact line: 30.25° (the frame before: 30.09°).
+  - Brightness: 31.2°, because a drop that slides is seen *leaving* later than it starts.
+  - Advancing / receding: 87.0 / 63.1° (true 87 / 63).
+- **Camera tilting with the table** (table log): SA 20.08° (true 20.0).
+- **Sample video of the paper** (`X-SampleVideo.avi`): drop leaves at 17.56 s, 2.395°/s (0.096°/frame), SA 41.06°.
+  The scatter of the tilt about the line is 0.060°.
+
+When to use which:
+- Drops that roll off at once (superhydrophobic samples, fabrics, masks): brightness.
+- Drops that slide slowly on smooth samples: the contact line, which reads the true onset and also gives the
+  hysteresis.
+
+## New in CASTA v2 (November 2026)
+- Batch window: double-click a video to see every fitted drop with its contour and fitted profile; each drop is
+  marked kept / rejected (poor fit, or outlier beyond 3 robust s.d. and at least 1 mN/m from the median).
+- Plot of surface tension versus drop age (a negative slope means the surface is still adsorbing: slow the feed).
+- Save / load a batch session (JSON).
+- Isotherm window warns about the mistakes seen in two years of student reports: wrong scale (surface tension at the CMC outside
+  30-46 mN/m), slope steeper than the Gibbs bound, concentrations in the wrong order, too few points below the CMC.
+- `test_yodyod_pd.py`: regression tests on synthetic drops (the fit must return the input surface tension within 1.5 %).
+
+## New: contact angle (18 November 2026)
+- **⚡ Auto: baseline + edge + angle** (Step 6): one click on the frame shown (crop optional). The baseline is the
+  sample surface found in the picture (a straight line, tilt allowed; B1, B2 are placed on the contact points and can
+  be dragged + *Apply Baseline*). Step through a video and press Auto again: the same crop and turn are used.
+- **🎞 Analyze all frames (video)**: every frame (or every n-th) measured automatically with the crop, turn and
+  brightness of the main window; table, plot of θ against time, CSV (θ left / right / mean, base, height, volume in
+  px and, with a scale, mm and µL). Frames without a drop, specks, scratches and frames that jump away from their
+  neighbours are marked, not counted.
+- **Young–Laplace fit** of the sessile drop (apex, apex radius, Bond number) to all sub-pixel edge points: the only fit
+  that stays right for gravity-flattened drops. Synthetic drops 10–150°, Bo 0.5 and 1.5: within 0.05°. At 130° the
+  other fits read low: Parabola −1.2 to −2.2°, Ellipse −6 to −10°, Circle −16 to −28°, Height–width −13 to −23°.
+- **Parabola / Robust fixed**: v1 fitted y(x) to the top edge, which cannot turn vertical (a 90° drop read ~65°,
+  a 130° drop ~76°). Now a quadratic in a local frame along the edge at each contact point (above 90° too).
+- Drop edge: sub-pixel along rows and columns (steep and flat drops), bright reflection inside filled, needle cut,
+  dirt / ledges touching the foot cut at the valley or where the edge turns flat.
+- Engine `yodyod_ca.py` (no GUI), window `yodyod_video.py`, tests `test_yodyod_ca.py`.
+
+### Every fit (18 November 2026, later)
+Nine fits, the Krüss DSA4 names in brackets. The line under *Fit* says what the chosen one does.
+
+| Fit | What it is | Use it for |
+|---|---|---|
+| **Young–Laplace** | whole outline, gravity included [Young-Laplace] | symmetric drops of any size (recommended) |
+| **Young–Laplace L/R** (new) | Young–Laplace on the left and right half on their own | asymmetric drops: tilted plate, advancing / receding |
+| Parabola | quadratic along the edge at each contact point | quick, both sides apart |
+| **Polynomial** (new) | robust cubic along a longer piece of edge [Tangent-2] | as Parabola, less sensitive to one bad point |
+| Robust | Parabola with outlier weights | dirty edges |
+| **Conic L/R** (new) | an ellipse through each half [Tangent-1] | asymmetric drops, quick |
+| Ellipse | one ellipse through the whole outline [Ellipse] | small drops |
+| Circle | spherical cap [Circle] | small drops only |
+| Height–width | height and base of a spherical cap [Height-width] | small drops only |
+
+- **⚖ Compare all fits** (Step 6): every fit on the drop shown (or on the edge points edited with ✏ / 🧹) in one
+  table, with the recommended value: Young–Laplace, or Young–Laplace L/R when left and right differ by more than 2°.
+  Fits more than 2° from it are named. *Use the selected fit* draws that fit; *Copy table* for Excel.
+- Accuracy (`test_yodyod_ca.py`, synthetic gravity-flattened drops 10–150°, Bo 0.5 and 1.5): Young–Laplace and
+  Young–Laplace L/R within 0.1°. Asymmetric drops (left 30–95°, right 45–120°): Young–Laplace L/R within 0.7°,
+  the symmetric fits off by 5–25°. Error of the other fits at 130°: Parabola −1 to −2.4°, Polynomial −3 to −5°,
+  Conic L/R −4 to −7°, Ellipse −6 to −10°, Circle −16 to −28°.
+- Speed per video frame: Young–Laplace about 100 ms, Young–Laplace L/R 150–260 ms, the others 10–20 ms.
+- Limit: when a drop spreads into dirt on the sample (cA-CLA-2, the last frames), Young–Laplace L/R can follow the
+  dirt's outline and give an angle where Young–Laplace refuses; check those frames (*Show selected frame*).
+- DSA Camera 0.4.22 (the instrument program) has a quick live angle on the Measurement page and points here for
+  the accurate value.
+
+## Workflow (contact angle)
+1. Open Video (a back-lit sessile drop: dark drop and dark sample below, bright background).
+2. Optional: crop around the drop **with some of the sample below it**.
+3. Step 6: choose the fit (Young–Laplace) → *⚡ Auto* for this frame, or *🎞 Analyze all frames* for the video.
+4. Manual route as before: B1, B2 → Apply Baseline → (Select Drop) → Cal Drop Edge → ✏ / 🧹 → Fit Edge →
+   Calculate Contact Angle (same fits).
+
+## Run
+
+```
+pip install -r requirements.txt
+python yodyod.py
+```
+`ffmpeg` on the PATH makes the batch drop detection 3–4× faster for 4K video (optional).
+
+## Workflow (pendant drop)
+1. Open Video → pick a frame at 70–95 % of the time between two detachments.
+2. Crop so that the needle enters from the top and the whole drop is on a bright background.
+3. Step 4: enter the needle OD (mm) → *Auto Scale from Needle Width* (or calibrate manually).
+4. Step 5: *Route B: Fit Young–Laplace profile* → γ, Bo, R0, DE, DS, S and both two-diameter values.
+5. *Append to CSV* for a running table, or *Batch videos → isotherm / CMC* for a whole series.
+
+## Files
+- `yodyod.py` — GUI (main window: Steps 1–7)
+- `yodyod_sa.py` — sliding-angle engine (tilt of every frame, brightness jump, contact line, Furmidge)
+- `yodyod_slide.py` — window: sliding angle of a tilting-stage video (frame viewer, plots, CSV)
+- `test_yodyod_sa.py` — sliding-angle tests (synthetic tilting videos; the paper's sample video if present)
+- `yodyod_pd.py` — pendant-drop engine (contour, Bashforth–Adams integration, least-squares fit, video drop detection, two-line CMC)
+- `yodyod_batch.py` — batch window (drop viewer, drop-age plot, sessions, isotherm and warnings)
+- `yodyod_ca.py` — sessile-drop engine (baseline, drop edge, Young–Laplace and other fits, every frame of a video)
+- `yodyod_video.py` — window: contact angle of every frame (table, plot, CSV)
+- `test_yodyod_pd.py`, `test_yodyod_ca.py` — regression tests (`python test_yodyod_pd.py`, `python test_yodyod_ca.py`)
+- `requirements.txt`
+
+## License
+
+This is **noncommercial open software** (not OSI "open source" — commercial use is reserved):
+
+- **Software** (YodYod): **PolyForm Noncommercial 1.0.0** — see [`LICENSE`](LICENSE)
+- **Documentation, images, sample data:** **CC BY‑NC 4.0**
+
+You may **use, study, modify, and share** for **noncommercial** purposes
+(education, research, schools, universities) **with attribution**. **Selling the
+software or code, or any commercial use, is prohibited** without written
+permission. See [`NOTICE`](NOTICE). For commercial licensing, contact
+Teeranan Nongnual <teeranan.no@buu.ac.th>.
+
+## Citation
+
+If you use YodYod in academic work, please cite it — see [`CITATION.cff`](CITATION.cff).
+
+## Author
+
+**Teeranan Nongnual**<br>
+Department of Chemistry, Faculty of Science, Burapha University, Thailand
+
+## Funding
+
+Burapha University (BUU) and Thailand Science Research and Innovation (TSRI).
+
+Copyright © 2026 Teeranan Nongnual.
