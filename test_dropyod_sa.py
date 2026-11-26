@@ -38,6 +38,20 @@ def test_line_angle_0_to_90():
         check(abs(got) < 0.05, "line at %g deg read %.3f off" % (ang, got))
 
 
+def test_needle_in_the_top_strip():
+    """A zoomed picture (DSA30 T5): the vertical needle in the top strip has as many edge points as the level sample in
+    the side strip. Until the stage is first found, its line must be near horizontal."""
+    H, W = 580, 780
+    img = np.full((H, W), 200.0)
+    img[430:, :] = 30.0                                # the sample, level
+    img[0:150, 290:330] = 30.0                         # the needle, from the top
+    img = np.clip(cv2.GaussianBlur(img, (0, 0), 1.0) + np.random.default_rng(2).normal(0, 2, img.shape), 0, 255)
+    img = img.astype(np.uint8)
+    strip = int(round(sa.STRIP_FRAC * W))
+    r = sa.stage_line(img, strip, "left", 0.0, sa.START_TILT_MAX)
+    check(r is not None and abs(r["angle"]) < 0.5 and abs(r["cy"] - 430) < 2, "stage line %s" % r)
+
+
 def test_sliding_drop_picture():
     """Stage turns in the picture: speed, lag, pivot, SA from the contact line and from the brightness, angles."""
     p = os.path.join(TMP, "slide_pic.avi")
@@ -56,6 +70,33 @@ def test_sliding_drop_picture():
     check(30.0 <= r["sa_bright"] <= 31.6, "SA brightness %.2f (the drop leaves later than it starts)" % r["sa_bright"])
     check(abs(c["theta_adv"] - 87.0) < 2 and abs(c["theta_rec"] - 63.0) < 2,
           "advancing %.1f receding %.1f" % (c["theta_adv"], c["theta_rec"]))
+    # the one SA reported: the ISO roll-off; the headline says so
+    check(r["sa"] == c["sa_rolloff"] and r["sa_frame"] == c["onset"]["rolloff"] and "ISO 19403-7" in r["sa_method"],
+          "reported %s %s" % (r["sa"], r["sa_method"]))
+    check(sa.summary_lines(r)[0].startswith("SLIDING ANGLE SA = %.2f" % r["sa"]), sa.summary_lines(r)[0])
+    # without the contact line: the brightness jump
+    r2 = sa.analyse(p)
+    check(r2["sa"] == r2["sa_bright"] and "brightness" in r2["sa_method"], "reported %s" % r2["sa_method"])
+
+
+def test_several_videos_and_command_line():
+    """analyse_many / write_batch_csv / main: one row per video, a missing file gives its error and the rest go on."""
+    import csv
+    p1 = os.path.join(TMP, "batch_a.avi")
+    p2 = os.path.join(TMP, "batch_b.avi")
+    sa.synthetic_tilt_video(p1, sa=20.0, speed=4.0, tilt_max=30.0, px_per_mm=40.0)
+    sa.synthetic_tilt_video(p2, sa=25.0, speed=4.0, tilt_max=35.0, px_per_mm=40.0)
+    out = os.path.join(TMP, "batch.csv")
+    rc = sa.main(["--contact", "--csv", out, os.path.join(TMP, "batch_?.avi"), os.path.join(TMP, "missing.avi")])
+    check(rc == 1, "exit code %s with a missing video" % rc)
+    with open(out, encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+    check([r["video"] for r in rows] == ["batch_a.avi", "batch_b.avi", "missing.avi"], [r["video"] for r in rows])
+    for r, want in zip(rows[:2], (20.0, 25.0)):
+        iso = want + 4.0 * math.sqrt(2 * 40.0 / 4000.0)
+        check(abs(float(r["sa_deg"]) - iso) < 0.3 and r["error"] == "" and float(r["px_per_mm"]) == 40.0,
+              "row %s" % r)
+    check(rows[2]["sa_deg"] == "" and rows[2]["error"], "missing video row %s" % rows[2])
 
 
 def test_camera_tilts_with_table():
@@ -159,6 +200,16 @@ def test_dsa30_videos_20261125():
     check(r["contact"]["onset"]["rear"] is None and r["contact"]["onset"]["rolloff"] is None
           and not np.isfinite(r["contact"]["sa_rolloff"]), "T8 slide reported at %.2f" % r["contact"]["sa_rolloff"])
     check(any("did not slide" in w for w in r["warnings"]), "T8 warnings %s" % r["warnings"])
+    # T5, T6: the drop stays stuck as the stage turns to 88 deg (seen in the frames). T5 is zoomed in: the needle is in
+    # the top strip (it was taken for the stage, the frames were not levelled and a false SA of 48.8 deg came out),
+    # and the turning stage takes the drop out of the picture at about 17 deg. T7: no drop.
+    r = sa.analyse(vid("T5"), contact=True)
+    check(not np.isfinite(r["sa"]) and r["contact"]["out_of_view"] is not None
+          and 14.0 <= r["contact"]["out_of_view_deg"] <= 20.0, "T5 %s / %s" % (r["sa"], r["sa_method"]))
+    r = sa.analyse(vid("T6"), contact=True)
+    check(not np.isfinite(r["sa"]) and r["contact"]["onset"]["rolloff"] is None, "T6 %s / %s" % (r["sa"], r["sa_method"]))
+    r = sa.analyse(vid("T7"), contact=True)
+    check(not np.isfinite(r["sa"]) and "no drop" in r["sa_method"], "T7 %s / %s" % (r["sa"], r["sa_method"]))
 
 
 def _sample():

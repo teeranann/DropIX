@@ -40,21 +40,49 @@ these additions. Engine `dropyod_sa.py` (no GUI), window `dropyod_slide.py`, tes
 2. **When the drop goes**, by one of two methods:
    - **Brightness** (the published method): peaks of the frame-to-frame difference and gradient of the summed picture,
      with the rules of v2.2. The last peak is taken. Every peak is listed and another one can be chosen.
-   - **Contact line** (new, optional; crop the drop):
+   - **Contact line** (new, optional; crop the drop if the picture is busy):
      - Every frame is turned back by its tilt about the pivot of the stage (the pivot is found from the stage lines).
-     - The contact points are then found with `dropyod_ca`. The drop slides when the rear (uphill) contact point moves
-       downhill.
-     - The advancing (front) and receding (rear) angles come from the 3 frames before that (Young–Laplace L/R).
-     - The Furmidge balance m g sin SA = k γ w (cos θR − cos θA) gives k as a check (scale, γ and ρ needed).
-3. **SA** = v t_S + c, as in the paper. The tilt measured in that frame is shown next to it.
+     - The contact points are then found with `dropyod_ca` (from the outline alone where the edge cannot be fitted).
+     - **SA follows ISO 19403-7: the drop has rolled off once BOTH three-phase points (rear and front) have moved at
+       least 1 mm downhill of where they were at rest** (and still are 2 frames later). A drop that only deforms,
+       creeps a little and stops, or whose rear recedes while the front stays pinned, has not rolled off.
+     - 1 mm in px: the scale entered, else `px_per_mm` in `_info.json`, else from the drop itself (its volume in px³
+       at rest against the dosed volume in `_info.json`; 1 µL = 1 mm³). With none of these, 1 mm is taken as ¼ of the
+       base and a warning is shown. The KRÜSS 40 px rule is not used: px depend on the camera and the zoom.
+     - Also reported: the first move of each line, the angle from which both move (depinning) and from which the drop
+       keeps sliding.
+     - The advancing (front) and receding (rear) angles come from the 3 frames before depinning (Young–Laplace L/R).
+     - The Furmidge balance m g sin SA = k γ w (cos θR − cos θA) gives k as a check (γ and ρ needed).
+     - A contact point that the turning stage takes out of the picture is not a move: the drop is followed only while
+       it is in view, and the program says so.
+3. **SA** = v t + c at that frame, as in the paper. The tilt measured in that frame is shown next to it.
+   **The SA reported** (headline of the window, first line of the summary, `sa_deg` in tables): the ISO roll-off when
+   the contact line is tracked, else the brightness jump. When the drop did not slide (pinned, out of view, no drop)
+   no SA is reported and the reason is given.
+4. **Several videos** (button *📚 Several videos …* or the command line): the same settings on each, one row per
+   video (SA, how, ISO roll-off, depinning, keeps sliding, brightness, θ adv / rec, hysteresis, px/mm, warnings).
+   Double-click a row to see that video. Command line:
+   `python dropyod_sa.py --contact --csv sliding_angles.csv "D:\data\*-VIDEO.mp4"`
+
+DSA30 videos of 25 November 2026 (water, 1.709°/s, contact line, scale from the dosed volume):
+
+| video | SA (ISO roll-off) | both lines move | keeps sliding | note |
+|---|---|---|---|---|
+| T5 | none | – | – | stuck; zoomed in, the drop leaves the picture at 16.7° |
+| T6 | none | 30.1° | – | moves less than 1 mm, stuck up to 88° |
+| T7 | none | – | – | no drop |
+| T8 | none | – | – | rear recedes from 35°, front pinned |
+| T9 | **34.6°** | 31.5° | 31.5° | drawn out, the rear lags |
+| T10 | **27.4°** | 21.8° | 25.4° | creeps, pauses, slides |
 
 Accuracy (`test_dropyod_sa.py`):
 - **Stage line**: within 0.011° from 0° to 90°.
-- **Synthetic sliding drop** (true SA 30.0°, 0.16°/frame):
-  - Contact line: 30.25° (the frame before: 30.09°).
+- **Synthetic sliding drop** (true SA 30.0°, 0.16°/frame, slides with 4000 px/s²):
+  - Contact line: both lines move at 30.25°; ISO roll-off (1 mm = 37.5 px, ¼ of the base) at the time the slide
+    needs to cover it, 30.6°.
   - Brightness: 31.2°, because a drop that slides is seen *leaving* later than it starts.
   - Advancing / receding: 87.0 / 63.1° (true 87 / 63).
-- **Camera tilting with the table** (table log): SA 20.08° (true 20.0).
+- **Camera tilting with the table** (table log): both lines move at 20.08° (true 20.0).
 - **Sample video of the paper** (`X-SampleVideo.avi`): drop leaves at 17.56 s, 2.395°/s (0.096°/frame), SA 41.06°.
   The scatter of the tilt about the line is 0.060°.
 

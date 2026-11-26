@@ -111,7 +111,11 @@ class SlidingAngleWindow(tk.Toplevel):
         for lbl, var, wd in (("Scale (px/mm)", self.v_scale, 9), ("γ (mN/m)", self.v_gamma, 7), ("ρ (kg/m³)", self.v_rho, 7)):
             tk.Label(r3, text=lbl, bg=bg).pack(side=tk.LEFT, padx=(4, 2))
             ttk.Entry(r3, textvariable=var, width=wd).pack(side=tk.LEFT)
-        tk.Label(r3, text="(optional: base in mm, volume in µL, Furmidge check)", bg=bg, fg="#666").pack(side=tk.LEFT, padx=6)
+        self.lbl_scale = tk.Label(r3, text="(optional: empty = _info.json or the drop volume; 1 mm for ISO 19403-7, "
+                                           "Furmidge check)", bg=bg, fg="#666")
+        self.lbl_scale.pack(side=tk.LEFT, padx=6)
+        self.btn_batch = ttk.Button(r3, text="📚 Several videos …", command=self.run_batch)
+        self.btn_batch.pack(side=tk.RIGHT, padx=(4, 0))
         self.btn_run = ttk.Button(r3, text="▶ Find the sliding angle", command=self.run)
         self.btn_run.pack(side=tk.RIGHT)
         self.btn_stop = ttk.Button(r3, text="■ Stop", command=self.stop, state=tk.DISABLED)
@@ -150,11 +154,23 @@ class SlidingAngleWindow(tk.Toplevel):
         ttk.Button(nav, text="⤓ sliding frame", command=self.go_slide).pack(side=tk.LEFT)
         self.lbl_frame = tk.Label(nav, text="", width=26, anchor="w")
         self.lbl_frame.pack(side=tk.LEFT, padx=4)
-        right = tk.PanedWindow(body, orient=tk.VERTICAL, sashwidth=4); body.add(right)
+        rbox = tk.Frame(body); body.add(rbox)
+        self.lbl_sa = tk.Label(rbox, text="Sliding angle: –", anchor="w", justify="left", font=("Arial", 15, "bold"),
+                               fg="#00796B")
+        self.lbl_sa.pack(side=tk.TOP, fill=tk.X, padx=4)
+        self.lbl_sa_how = tk.Label(rbox, text="", anchor="w", justify="left", fg="#555", wraplength=720)
+        self.lbl_sa_how.pack(side=tk.TOP, fill=tk.X, padx=4)
+        right = tk.PanedWindow(rbox, orient=tk.VERTICAL, sashwidth=4)
+        right.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
         self.plot_frame = tk.Frame(right)
-        right.add(self.plot_frame, height=470)
-        self.summary = tk.Text(right, height=10, wrap="word", font=("Consolas", 9))
-        right.add(self.summary)
+        right.add(self.plot_frame, height=430)
+        sbox = tk.Frame(right)
+        sy = ttk.Scrollbar(sbox, orient=tk.VERTICAL)
+        self.summary = tk.Text(sbox, height=10, wrap="word", font=("Consolas", 9), yscrollcommand=sy.set)
+        sy.config(command=self.summary.yview)
+        sy.pack(side=tk.RIGHT, fill=tk.Y)
+        self.summary.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        right.add(sbox)
 
     def log(self, s):
         self.txt.config(text=time.strftime("%H:%M:%S  ") + s)
@@ -181,6 +197,9 @@ class SlidingAngleWindow(tk.Toplevel):
             self.res = None
             self.roi = None
             self.lbl_crop.config(text="no crop")
+            self.lbl_sa.config(text="Sliding angle: –", fg="#00796B")
+            self.lbl_sa_how.config(text="")
+            self.summary.delete("1.0", tk.END)
             self._open_video()
 
     def _read(self, i):
@@ -236,7 +255,10 @@ class SlidingAngleWindow(tk.Toplevel):
             return
         c = self.res.get("contact")
         on = c["onset"] if c else {}
-        fr = next((on[k] for k in ("rolloff", "rear") if on.get(k) is not None), self.res.get("slide_frame"))
+        # the frame of the SA; with none, where the drop first moved, left the picture, or the brightness jump
+        cand = [self.res.get("sa_frame"), on.get("rear"), on.get("rear_move"), on.get("front_move"),
+                c.get("out_of_view") if c else None, self.res.get("slide_frame")]
+        fr = next((k for k in cand if k is not None), None)
         if fr is not None:
             self.show_frame(max(0, fr - 1))
 
@@ -293,9 +315,8 @@ class SlidingAngleWindow(tk.Toplevel):
         except ValueError:
             raise ValueError("%s: '%s' is not a number" % (name, s))
 
-    def run(self):
-        if not self.path or not os.path.exists(self.path):
-            messagebox.showinfo("DropYod", "Open a video first", parent=self); return
+    def _params(self):
+        """The settings of the window as keyword arguments of sa.analyse, or None (with a message) when one is wrong."""
         try:
             strip = self._num(self.v_strip, "strip")
             prm = dict(source=self.v_source.get(), strip=int(strip) if strip else None, side=self.v_side.get(),
@@ -305,11 +326,67 @@ class SlidingAngleWindow(tk.Toplevel):
                        angle_method=self.v_angle.get(), roi=self.roi, scale=self._num(self.v_scale, "scale"),
                        gamma=self._num(self.v_gamma, "γ"), rho=self._num(self.v_rho, "ρ") or 997.0)
         except ValueError as e:
-            messagebox.showerror("DropYod", "Check the settings: %s" % e, parent=self); return
+            messagebox.showerror("DropYod", "Check the settings: %s" % e, parent=self); return None
         if prm["source"] == "Speed" and not prm["speed"]:
-            messagebox.showerror("DropYod", "Enter the speed of the stage (deg/s) and the time it starts", parent=self); return
+            messagebox.showerror("DropYod", "Enter the speed of the stage (deg/s) and the time it starts", parent=self)
+            return None
+        return prm
+
+    def _busy(self, on):
+        self.btn_run.config(state=tk.DISABLED if on else tk.NORMAL)
+        self.btn_batch.config(state=tk.DISABLED if on else tk.NORMAL)
+        self.btn_stop.config(state=tk.NORMAL if on else tk.DISABLED)
+        if not on:
+            self.prog["value"] = 0
+
+    def run_batch(self):
+        """The same settings on several videos (no crop: the drop is found in the whole picture); a table at the end."""
+        ps = filedialog.askopenfilenames(parent=self, title="Videos of drops on a tilting stage",
+                                         filetypes=[("Video", "*.avi *.mp4 *.mov *.mkv *.AVI *.MP4 *.MOV"), ("All", "*.*")])
+        if not ps:
+            return
+        prm = self._params()
+        if prm is None:
+            return
+        prm["roi"] = None
         self.stop_flag = False
-        self.btn_run.config(state=tk.DISABLED); self.btn_stop.config(state=tk.NORMAL)
+        self._busy(True)
+        self.log("analysing %d videos ..." % len(ps))
+
+        def work():
+            def one(k, p, r, err):
+                self.q.put(("batch_one", (k, len(ps), p, err)))
+            try:
+                out = sa.analyse_many(list(ps), progress=lambda p: self.q.put(("progress", p)),
+                                      stop=lambda: self.stop_flag, on_result=one, **prm)
+                self.q.put(("batch_done", out))
+            except Exception as e:
+                self.q.put(("error", str(e)))
+        self.worker = threading.Thread(target=work, daemon=True)
+        self.worker.start()
+
+    def show_result(self, path, res):
+        """Show a result of the batch table in this window."""
+        self.path = path
+        self.roi = None
+        self.lbl_crop.config(text="no crop")
+        self._open_video()
+        self.res = res
+        ev = ["frame %d  (jump %.2f grey)" % (e["frame"] + 1, e["jump"]) for e in res["events"]]
+        self.cmb_event.config(values=ev)
+        self.v_event.set(ev[res["event"]] if res["event"] is not None else "")
+        self._refresh()
+        self.go_slide()
+        self.lift()
+
+    def run(self):
+        if not self.path or not os.path.exists(self.path):
+            messagebox.showinfo("DropYod", "Open a video first", parent=self); return
+        prm = self._params()
+        if prm is None:
+            return
+        self.stop_flag = False
+        self._busy(True)
         self.log("analysing %s ..." % os.path.basename(self.path))
         self.worker = threading.Thread(target=self._work, args=(self.path, prm), daemon=True)
         self.worker.start()
@@ -359,9 +436,15 @@ class SlidingAngleWindow(tk.Toplevel):
                 elif m[0] == "done":
                     self.res = m[1]
                     self._finish()
+                elif m[0] == "batch_one":
+                    k, nv, p, err = m[1]
+                    self.log("%d / %d  %s%s" % (k + 1, nv, os.path.basename(p), ("  error: " + err) if err else ""))
+                elif m[0] == "batch_done":
+                    self._busy(False)
+                    self.log("%d videos done" % len(m[1]))
+                    BatchTable(self, m[1])
                 elif m[0] == "error":
-                    self.btn_run.config(state=tk.NORMAL); self.btn_stop.config(state=tk.DISABLED)
-                    self.prog["value"] = 0
+                    self._busy(False)
                     self.log("error: " + m[1])
                     messagebox.showerror("DropYod", m[1], parent=self)
         except queue.Empty:
@@ -370,8 +453,7 @@ class SlidingAngleWindow(tk.Toplevel):
             self.after(100, self._poll)
 
     def _finish(self):
-        self.btn_run.config(state=tk.NORMAL); self.btn_stop.config(state=tk.DISABLED)
-        self.prog["value"] = 0
+        self._busy(False)
         r = self.res
         ev = ["frame %d  (jump %.2f grey)" % (e["frame"] + 1, e["jump"]) for e in r["events"]]
         self.cmb_event.config(values=ev)
@@ -390,8 +472,27 @@ class SlidingAngleWindow(tk.Toplevel):
             self.go_slide()
 
     def _refresh(self):
+        r = self.res
         self.summary.delete("1.0", tk.END)
-        self.summary.insert(tk.END, "\n".join(sa.summary_lines(self.res)))
+        lines = sa.summary_lines(r)
+        self.summary.insert(tk.END, "\n".join(lines))
+        self.summary.tag_add("head", "1.0", "1.end")
+        self.summary.tag_config("head", font=("Consolas", 9, "bold"), foreground="#00796B")
+        for k, s in enumerate(lines):
+            if s.startswith("!"):
+                self.summary.tag_add("warn", "%d.0" % (k + 1), "%d.end" % (k + 1))
+        self.summary.tag_config("warn", foreground="#BF360C")
+        if np.isfinite(r["sa"]):
+            self.lbl_sa.config(text="Sliding angle SA = %.2f°   (frame %d, t = %.2f s)"
+                                    % (r["sa"], r["sa_frame"] + 1, r["t"][r["sa_frame"]]), fg="#00796B")
+        else:
+            self.lbl_sa.config(text="Sliding angle: none", fg="#BF360C")
+        self.lbl_sa_how.config(text=r["sa_method"])
+        c = r.get("contact")
+        if c and c.get("px_per_mm") and not r.get("scale"):
+            self.lbl_scale.config(text="used %.2f px/mm, %s" % (c["px_per_mm"], c["scale_source"]), fg="#00796B")
+        elif c and not c.get("px_per_mm"):
+            self.lbl_scale.config(text="no px/mm: 1 mm taken as ¼ of the drop base", fg="#BF360C")
         self.plot()
         self.show_frame(self.cur)
 
@@ -412,44 +513,70 @@ class SlidingAngleWindow(tk.Toplevel):
         fig = Figure(figsize=(7.4, 5.2), dpi=100, layout="constrained")
         t = r["t"]
         f = r["fit"]
-        ax = fig.add_subplot(rows, 1, 1)
-        ax.plot(t, r["theta"], ".", ms=2.5, color="#2979FF", label="tilt (%s)" % r["source"])
-        ax.plot(t, f["speed"] * t + f["c"], "-", lw=1, color="#424242",
-                label="%.3f°/s (%.3f°/frame)" % (f["speed"], f["speed"] / r["fps"]))
+        gs = fig.add_gridspec(rows, 1, height_ratios=(2.0, 1.0, 1.4)[:rows])
+        ax = fig.add_subplot(gs[0])
+        ax.plot(t, r["theta"], ".", ms=2.5, color="#2979FF")
+        ax.plot(t, f["speed"] * t + f["c"], "-", lw=1, color="#424242")
+        ax.text(0.99, 0.04, "tilt from %s, %.3f°/s (%.3f°/frame)" % (r["source"].lower(), f["speed"],
+                                                                     f["speed"] / r["fps"]),
+                transform=ax.transAxes, ha="right", va="bottom", fontsize=7, color="#424242")
         if r.get("slide_frame") is not None:
             ax.axvline(r["t_S"], color="#D50000", lw=1)
-            ax.plot([r["t_S"]], [r["sa_bright"]], "o", color="#D50000", label="brightness: SA %.2f°" % r["sa_bright"])
+            ax.plot([r["t_S"]], [r["sa_bright"]], "o", color="#D50000",
+                    label=("brightness jump (published): %.2f°" if c else "brightness: SA %.2f°") % r["sa_bright"])
         if c and np.isfinite(c.get("sa_rolloff", np.nan)):
             ax.axvline(c["t_rolloff"], color="#00A152", lw=1, ls="--")
             ax.plot([c["t_rolloff"]], [c["sa_rolloff"]], "s", color="#00A152",
-                    label="contact line (ISO, both ≥ 1 mm): SA %.2f°" % c["sa_rolloff"])
+                    label="SA %.2f° (ISO: both lines ≥ 1 mm)" % c["sa_rolloff"])
         if c and np.isfinite(c.get("sa_rear", np.nan)):
             ax.plot([c["t_rear"]], [c["sa_rear"]], "^", color="#9E9E9E", ms=5,
                     label="both lines first move %.2f°" % c["sa_rear"])
         ax.set_ylabel("tilt θ_T / °")
         top = float(np.nanmax(r["theta"])) if np.isfinite(r["theta"]).any() else 1.0
-        ax.set_ylim(-0.03 * top, 1.6 * top)          # room for the legend above the data
-        ax.legend(fontsize=7.5, frameon=False, loc="upper left", ncol=2)
-        ax2 = fig.add_subplot(rows, 1, 2, sharex=ax)
+        ax.set_ylim(-0.03 * top, 1.08 * top)
+        if ax.get_legend_handles_labels()[0]:
+            ax.legend(fontsize=7, frameon=False, loc="upper left")  # the tilt rises from 0: the upper left is empty
+        ax2 = fig.add_subplot(gs[1], sharex=ax)
         ax2.plot(t, r["bright"], "-", lw=1, color="#7C4DFF")
         for k, e in enumerate(r["events"]):
             ax2.axvline(t[e["frame"]], color="#D50000" if k == r["event"] else "#FFAB91", lw=1)
         ax2.set_ylabel("mean grey")
         if c:
-            ax3 = fig.add_subplot(rows, 1, 3, sharex=ax)
+            ax3 = fig.add_subplot(gs[2], sharex=ax)
             ok = [q for q in c["recs"] if q["ok"]]
-            if ok:
+            on = c["onset"]
+            if ok and np.isfinite(on["x0_rear"]):
+                # distance downhill from where each contact point was at rest; in mm when the scale is known
+                k = 1.0 / c["px_per_mm"] if c.get("px_per_mm") else 1.0
+                unit = "mm" if c.get("px_per_mm") else "px"
+                lim = on["roll_px"] * k
+                dn = c["downhill"]
+                rk, fk = ("x_left", "x_right") if dn > 0 else ("x_right", "x_left")
                 tt = np.array([t[q["frame"]] for q in ok])
-                ax3.plot(tt, [q["x_left"] - ok[0]["x_left"] for q in ok], ".", ms=3, color="#2979FF", label="left contact")
-                ax3.plot(tt, [q["x_right"] - ok[0]["x_right"] for q in ok], ".", ms=3, color="#FF6D00", label="right contact")
-                ax3.legend(fontsize=8, frameon=False, loc="upper left")
-            ax3.set_ylabel("moved / px")
-            ax3.set_xlabel("time / s")
+                fit = np.array([q.get("fit", True) for q in ok])
+                for key, x0, col, name in ((rk, on["x0_rear"], "#2979FF", "rear (uphill)"),
+                                           (fk, on["x0_front"], "#FF6D00", "front (downhill)")):
+                    d = np.array([dn * (q[key] - x0) * k for q in ok])
+                    ax3.plot(tt[fit], d[fit], ".", ms=3, color=col, label=name)
+                    if (~fit).any():
+                        ax3.plot(tt[~fit], d[~fit], "x", ms=3, color=col)
+                ax3.axhline(lim, color="#00A152", lw=1, ls="--")
+                ax3.text(1.0, lim, "%s (ISO 19403-7) " % ("1 mm" if unit == "mm" else "%.0f px" % lim),
+                         color="#00A152", fontsize=7.5, va="bottom", ha="right",
+                         transform=ax3.get_yaxis_transform())
+                if np.isfinite(c.get("sa_rolloff", np.nan)):
+                    ax3.axvline(c["t_rolloff"], color="#00A152", lw=1, ls="--")
+                ax3.set_ylim(-0.4 * lim, 3.0 * lim)     # the part that matters: up to 3 mm
+                ax3.legend(fontsize=7, frameon=True, framealpha=0.85, edgecolor="none", loc="upper left")
+                ax3.set_ylabel("moved / %s" % unit)
+            else:
+                ax3.set_ylabel("moved")
+            ax3.set_xlabel("time / s   (× = contact point from the outline only)")
         else:
             ax2.set_xlabel("time / s")
         for a in fig.axes:
             a.spines["top"].set_visible(False); a.spines["right"].set_visible(False)
-        ax.set_title(os.path.basename(r["path"]), fontsize=9)
+        fig.suptitle(os.path.basename(r["path"]), fontsize=8)      # kept for the saved PNG
         self._fig = fig
         cvs = FigureCanvasTkAgg(fig, master=self.plot_frame)
         cvs.draw()
@@ -506,3 +633,71 @@ class SlidingAngleWindow(tk.Toplevel):
         if self.cap is not None:
             self.cap.release()
         self.destroy()
+
+
+class BatchTable(tk.Toplevel):
+    """Sliding angles of several videos in one table. Double-click a row to see that video in the main window."""
+    COLS = (("video", "Video", 250), ("sa_deg", "SA / °", 70), ("sa_method", "How", 420),
+            ("iso_rolloff_deg", "ISO roll-off", 85), ("both_lines_move_deg", "Both move", 80),
+            ("keeps_sliding_deg", "Keeps sliding", 90), ("brightness_sa_deg", "Brightness", 80),
+            ("advancing_deg", "θ adv", 60), ("receding_deg", "θ rec", 60), ("hysteresis_deg", "CAH", 55),
+            ("px_per_mm", "px/mm", 65), ("warnings", "Warnings / error", 400))
+
+    def __init__(self, win, results):
+        super().__init__(win)
+        self.win = win
+        self.results = results
+        self.title("DropYod — Sliding angles of %d videos" % len(results))
+        self.geometry("1500x420")
+        bar = tk.Frame(self); bar.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=6)
+        ttk.Button(bar, text="💾 Save CSV", command=self.save).pack(side=tk.LEFT)
+        ttk.Button(bar, text="📋 Copy table", command=self.copy).pack(side=tk.LEFT, padx=4)
+        tk.Label(bar, text="Double-click a row to see that video, its plot and its frames in the sliding angle window.",
+                 fg="#666").pack(side=tk.LEFT, padx=10)
+        box = tk.Frame(self); box.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=8, pady=(8, 0))
+        self.tv = ttk.Treeview(box, columns=[c[0] for c in self.COLS], show="headings")
+        for key, name, wd in self.COLS:
+            self.tv.heading(key, text=name)
+            self.tv.column(key, width=wd, anchor="w" if key in ("video", "sa_method", "warnings") else "center",
+                           stretch=key in ("sa_method", "warnings"))
+        sx = ttk.Scrollbar(box, orient=tk.HORIZONTAL, command=self.tv.xview)
+        sy = ttk.Scrollbar(box, orient=tk.VERTICAL, command=self.tv.yview)
+        self.tv.configure(xscrollcommand=sx.set, yscrollcommand=sy.set)
+        sy.pack(side=tk.RIGHT, fill=tk.Y)
+        sx.pack(side=tk.BOTTOM, fill=tk.X)
+        self.tv.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.tv.tag_configure("bad", foreground="#BF360C")
+        self.rows = []
+        for k, (p, r, err) in enumerate(results):
+            row = sa.batch_row(p, r, err)
+            if err:
+                row["warnings"] = "ERROR: " + err
+            self.rows.append(row)
+            self.tv.insert("", tk.END, iid=str(k), values=[row[c[0]] for c in self.COLS],
+                           tags=("bad",) if (err or row["sa_deg"] == "") else ())
+        self.tv.bind("<Double-1>", self.open_row)
+
+    def open_row(self, _e=None):
+        sel = self.tv.selection()
+        if not sel:
+            return
+        p, r, err = self.results[int(sel[0])]
+        if r is None:
+            messagebox.showinfo("DropYod", "%s\n\n%s" % (os.path.basename(p), err), parent=self); return
+        self.win.show_result(p, r)
+
+    def save(self):
+        first = self.results[0][0] if self.results else "videos"
+        f = filedialog.asksaveasfilename(parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv")],
+                                         initialdir=os.path.dirname(first),
+                                         initialfile="sliding_angles_%d_videos.csv" % len(self.results))
+        if f:
+            sa.write_batch_csv(self.results, f)
+            self.win.log("saved " + f)
+
+    def copy(self):
+        lines = ["\t".join(sa.BATCH_COLS)]
+        lines += ["\t".join(str(row[c]) for c in sa.BATCH_COLS) for row in self.rows]
+        self.clipboard_clear()
+        self.clipboard_append("\n".join(lines))
+        self.win.log("table copied to the clipboard (paste into Excel)")

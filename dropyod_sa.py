@@ -52,6 +52,9 @@ import dropyod_ca as cca
 FIT_LO, FIT_HI = 1.0, 85.0      # deg: frames used for the straight line theta_T(t)
 STRIP_FRAC = 0.146              # strip width / picture width: 100 px on the 684 px picture of the paper
 MIN_TILT_SEEN = 2.0             # deg: less turn than this in the picture = the camera tilts with the stage
+START_TILT_MAX = 30.0           # deg: the stage line, until first found, is at most this far from horizontal
+EDGE_MARGIN = 6.0               # px: a contact point closer than this to the edge of the picture is not trusted
+OUT_OF_VIEW = "drop partly out of the picture"
 SOURCES = ("Auto", "Picture", "Table log", "Speed")
 G = 9.80665
 
@@ -230,9 +233,12 @@ def scan_video(path, strip=None, side="auto", want_lines=True, progress=None, st
         r = None
         if want_lines:
             g = cca.to_gray(f)
-            r = stage_line(g, strip, side, prev, min(60.0, 8.0 * gap))
-            if r is None and prev is None and i < 5:
-                r = stage_line(g, strip, side)
+            if prev is None:
+                # the stage starts level: until it is found, a line steeper than START_TILT_MAX is something else (the
+                # needle in the top strip of a zoomed picture: DSA30 T5 of 2026-11-25)
+                r = stage_line(g, strip, side, 0.0, START_TILT_MAX)
+            else:
+                r = stage_line(g, strip, side, prev, min(60.0, 8.0 * gap))
         if r is not None:
             prev, gap = r["angle"], 1
             phi.append(r["angle"]); cx.append(r["cx"]); cy.append(r["cy"]); ln.append(r["n"]); lr.append(r["rms"])
@@ -448,6 +454,14 @@ def track_contact_lines(path, tau, pivot=None, method="Polynomial", roi=None, ba
         return cv2.warpAffine(g, level_matrix(a, pivot), (W, H), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
                               borderMode=cv2.BORDER_CONSTANT, borderValue=int(np.percentile(g, 95)))
 
+    def in_view(i, pts, angle=None, margin=EDGE_MARGIN):
+        """Are these points of the levelled frame inside what the camera saw (margin px from its edge)? Levelling
+        turns parts of the picture out and fills the corners that come in: a drop cut there only seems to move."""
+        a = tau[i] if angle is None else angle
+        q = level_to_image(pts, a, pivot) if (turn and abs(a) >= 1e-3) else np.asarray(pts, float).reshape(-1, 2)
+        return bool(np.all((q[:, 0] >= margin) & (q[:, 0] <= W - 1 - margin) &
+                           (q[:, 1] >= margin) & (q[:, 1] <= H - 1 - margin)))
+
     if baseline is None:                    # the sample surface, from frames before the stage turns
         still = [i for i in range(min(n, 60)) if abs(tau[i]) < 0.3][:8] or [0]
         frames = [level(f, i) for i, f in zip(still, _read_frames(path, still))]
@@ -467,6 +481,7 @@ def track_contact_lines(path, tau, pivot=None, method="Polynomial", roi=None, ba
     end = n if until is None else min(n, until)
     recs = []
     hint, last_w, lost = None, None, 0
+    widths = []                             # base of the last good frames: last_w is their median
     cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
     for i in range(end):
         if stop is not None and stop():
@@ -488,6 +503,7 @@ def track_contact_lines(path, tau, pivot=None, method="Polynomial", roi=None, ba
                 return r, (r["foot_left"][0], r["foot_right"][0]), "contact points from the outline (%s)" % r["message"]
             return r, None, r["message"]
         r, xs, msg = contact(baseline)
+        used = None                         # the angle this frame was levelled by, when not tau[i]
         if xs is None and hint is not None and alt is not None and np.isfinite(alt[i]) and abs(alt[i] - tau[i]) > 0.1:
             # a frame levelled by the smooth table angle can be off the true tilt in the picture (the stage shakes):
             # the sample surface is then not on the baseline and swallows the foot of the drop. Level it by the
@@ -497,11 +513,21 @@ def track_contact_lines(path, tau, pivot=None, method="Polynomial", roi=None, ba
             r2, xs2, msg2 = contact(baseline)
             if xs2 is not None:
                 r, xs, msg = r2, xs2, (msg2 + "; " if msg2 else "") + "levelled by the tilt in the picture"
+                used = alt[i]
             else:
                 g = g_keep
+        if xs is not None:
+            m_, c_ = cca.baseline_line(baseline, W)
+            feet = [[x, m_ * x + c_] for x in xs]
+            if not in_view(i, feet, used):
+                xs, msg = None, OUT_OF_VIEW
         xc = (xs[0] + xs[1]) / 2.0 if xs is not None else r["x_center"]
         if xs is not None and hint is not None and last_w and abs(xc - hint) > 0.8 * last_w:
             xs, msg = None, "another object (jumped {:.0f} px)".format(xc - hint)
+        if xs is not None and last_w and lost < 5 and not (0.6 * last_w <= xs[1] - xs[0] <= 1.7 * last_w):
+            # a base that halves or doubles from one frame to the next is a wrong outline, not the drop; taking it as
+            # the reference would make every later right frame look like a jump (DSA30 T5 of 2026-11-25, frame 11)
+            xs, msg = None, "wrong outline (base {:.0f} px, was {:.0f} px)".format(xs[1] - xs[0], last_w)
         fitted = xs is not None and bool(r["ok"]) and not msg.startswith("contact points from the outline")
         rec = dict(frame=i, ok=xs is not None, fit=fitted, message=msg, x_left=float("nan"), x_right=float("nan"),
                    left=r["left"] if fitted else float("nan"), right=r["right"] if fitted else float("nan"),
@@ -509,7 +535,8 @@ def track_contact_lines(path, tau, pivot=None, method="Polynomial", roi=None, ba
                    volume_px3=r["volume_px3"], x_center=xc, area_px=r["area_px"])
         if xs is not None:
             rec["x_left"], rec["x_right"] = float(xs[0]), float(xs[1])
-            hint, last_w, lost = xc, rec["width_px"], 0
+            widths = (widths if lost < 5 else [])[-4:] + [rec["width_px"]]
+            hint, last_w, lost = xc, float(np.median(widths)), 0
         elif hint is not None:
             lost += 1
         recs.append(rec)
@@ -771,10 +798,17 @@ def analyse(path, source="Auto", strip=None, side="auto", speed=None, t_start=0.
         on = find_onset(recs, theta, downhill, roll_px=ROLL_OFF_MM * px_mm if px_mm else None)
         if not px_mm:
             scale_src = "no scale: 1 mm taken as %g of the base (%.0f px)" % (ROLL_OFF_BASE, on["roll_px"])
-            warn.append("No px/mm (none given, none in _info.json, no drop volume): the roll-off distance of 1 mm "
-                        "was taken as %g of the drop base" % ROLL_OFF_BASE)
+            if okr:
+                warn.append("No px/mm (none given, none in _info.json, no drop volume): the roll-off distance of 1 mm "
+                            "was taken as %g of the drop base" % ROLL_OFF_BASE)
+        out_fr = next((q["frame"] for q in recs if q["message"] == OUT_OF_VIEW), None)
         c = dict(recs=recs, baseline=base, pivot=pivot, pivot_rms=piv_rms, tau_pic=tau_pic, downhill=downhill,
-                 onset=on, method=track_method, angle_method=angle_method, px_per_mm=px_mm, scale_source=scale_src)
+                 onset=on, method=track_method, angle_method=angle_method, px_per_mm=px_mm, scale_source=scale_src,
+                 out_of_view=out_fr, out_of_view_deg=float(theta[out_fr]) if out_fr is not None else float("nan"))
+        if out_fr is not None and (on["rolloff"] is None or on["rolloff"] > out_fr):
+            warn.append("From frame %d (%.1f deg) the drop is partly out of the picture (the turning stage takes it "
+                        "out of view): the contact line was followed only up to there. Zoom out or put the drop nearer "
+                        "the pivot of the stage" % (out_fr + 1, theta[out_fr]))
         if on["rear"] is not None:
             # angles just before the drop moves: the selected fit on the last 3 frames with the drop at rest
             before = [r for r in okr if r["frame"] < on["rear"]][-3:]
@@ -800,9 +834,11 @@ def analyse(path, source="Auto", strip=None, side="auto", speed=None, t_start=0.
             which, k = (("rear", on["rear_move"]) if on["rear_move"] is not None else ("front", on["front_move"]))
             warn.append("Only the %s contact line moved (from frame %d, %.1f deg); the %s one stayed pinned: the drop "
                         "did not slide" % (which, k + 1, float(theta[k]), "front" if which == "rear" else "rear"))
-        else:
+        elif not okr:
+            warn.append("No drop was found on the sample: crop around the drop with some of the sample below it")
+        elif out_fr is None:
             warn.append("The drop was not seen to move: crop around the drop with some of the sample below it")
-        if on["rear"] is not None and on["rolloff"] is None:
+        if on["rear"] is not None and on["rolloff"] is None and out_fr is None:
             last_ok = okr[-1]["frame"] if okr else 0
             warn.append("Both contact lines moved (from frame %d, %.1f deg) but did not both get %.1f mm (%.0f px) from "
                         "where they were before the drop was lost (frame %d): no roll-off angle"
@@ -851,13 +887,60 @@ def set_event(res, k):
             c["vol_ul"] = c["vol_px3"] / s ** 3
             c["furmidge"] = furmidge(c["sa_rear"], c["theta_adv"], c["theta_rec"], c["w_mm"], c["vol_ul"], gm,
                                      res.get("rho") or 997.0)
+    reported_sa(res)
+    return res
+
+
+def reported_sa(res):
+    """The one sliding angle to report: the ISO 19403-7 roll-off of the contact line when it was tracked, else the
+    brightness jump (the published method). Sets res['sa'], res['sa_method'], res['sa_frame'] (index or None)."""
+    c = res.get("contact")
+    res["sa"], res["sa_frame"] = float("nan"), None
+    if c:
+        on = c["onset"]
+        if on.get("rolloff") is not None:
+            res["sa"], res["sa_frame"] = c["sa_rolloff"], on["rolloff"]
+            res["sa_method"] = "contact line, ISO 19403-7 (both three-phase points moved %.1f mm)" % ROLL_OFF_MM
+        else:
+            out = c.get("out_of_view")
+            gone = ("went out of the picture at %.1f deg" % c["out_of_view_deg"] if out is not None
+                    else "was lost")
+            if on.get("rear") is not None:
+                res["sa_method"] = ("contact line: both lines moved but not %.1f mm before the drop %s, no roll-off"
+                                    % (ROLL_OFF_MM, gone))
+            elif on.get("rear_move") is not None or on.get("front_move") is not None:
+                res["sa_method"] = "contact line: one line stayed pinned, the drop did not slide"
+                if out is not None:
+                    res["sa_method"] += " before it went out of the picture at %.1f deg" % c["out_of_view_deg"]
+            elif out is not None:
+                res["sa_method"] = ("contact line: the drop did not move before it went out of the picture at %.1f deg"
+                                    % c["out_of_view_deg"])
+            elif not any(q["ok"] for q in c["recs"]):
+                res["sa_method"] = "contact line: no drop found on the sample"
+            else:
+                res["sa_method"] = "contact line: the drop was not seen to move"
+    elif res.get("slide_frame") is not None:
+        res["sa"], res["sa_frame"] = res["sa_bright"], res["slide_frame"]
+        res["sa_method"] = "brightness jump (published method; reads high for drops that slide slowly)"
+    else:
+        res["sa_method"] = "brightness: no jump found"
     return res
 
 
 # ---------------------------------------------------------------------------------------------------- output
+def headline(res):
+    """One line: the sliding angle and how it was found."""
+    if "sa" not in res:
+        reported_sa(res)
+    if np.isfinite(res["sa"]):
+        return "SLIDING ANGLE SA = %.2f deg (frame %d) - %s" % (res["sa"], res["sa_frame"] + 1, res["sa_method"])
+    return "SLIDING ANGLE: none - %s" % res["sa_method"]
+
+
 def summary_lines(res):
     f = res["fit"]
-    L = ["Tilt from: %s%s" % (res["source"], (" (strip %d px, %s side and top)" % (res["strip"], res["side"]))
+    L = [headline(res),
+         "Tilt from: %s%s" % (res["source"], (" (strip %d px, %s side and top)" % (res["strip"], res["side"]))
                                               if res["source"] == "Picture" else ""),
          "Stage: %.3f deg/s = %.3f deg/frame, lag %.2f s, R2 %.5f, s.d. %.3f deg (%d frames)"
          % (f["speed"], f["speed"] / res["fps"], f["lag"], f["r2"], f["sd"], f["n"])]
@@ -926,6 +1009,64 @@ def write_csv(res, f):
             w.writerow(row)
 
 
+BATCH_COLS = ("video", "sa_deg", "sa_method", "sa_frame", "tilt_source", "speed_deg_s", "iso_rolloff_deg",
+              "both_lines_move_deg", "keeps_sliding_deg", "brightness_sa_deg", "advancing_deg", "receding_deg",
+              "hysteresis_deg", "px_per_mm", "scale_source", "frames", "seconds", "warnings", "error")
+
+
+def batch_row(path, res=None, error=""):
+    """One row of the table of several videos (keys BATCH_COLS)."""
+    row = dict.fromkeys(BATCH_COLS, "")
+    row["video"] = os.path.basename(path)
+    row["error"] = error
+    if res is None:
+        return row
+    if "sa" not in res:
+        reported_sa(res)
+    num = lambda v, d=2: "" if v is None or not np.isfinite(v) else round(float(v), d)
+    c = res.get("contact") or {}
+    row.update(sa_deg=num(res["sa"]), sa_method=res["sa_method"],
+               sa_frame="" if res["sa_frame"] is None else res["sa_frame"] + 1, tilt_source=res["source"],
+               speed_deg_s=num(res["fit"]["speed"], 4), brightness_sa_deg=num(res.get("sa_bright")),
+               frames=res["n"], seconds=num(res.get("seconds"), 1), warnings=" | ".join(res["warnings"]))
+    if c:
+        row.update(iso_rolloff_deg=num(c.get("sa_rolloff")), both_lines_move_deg=num(c.get("sa_rear")),
+                   keeps_sliding_deg=num(c.get("sa_steady")), advancing_deg=num(c.get("theta_adv"), 1),
+                   receding_deg=num(c.get("theta_rec"), 1), hysteresis_deg=num(c.get("cah"), 1),
+                   px_per_mm=num(c.get("px_per_mm"), 2), scale_source=c.get("scale_source", ""))
+    return row
+
+
+def analyse_many(paths, progress=None, stop=None, on_result=None, **kw):
+    """analyse() for several videos with the same settings. A video that fails gives a row with its error and the
+    others go on. on_result(k, path, res_or_None, error) after each. Returns a list of (path, res or None, error)."""
+    out = []
+    n = max(1, len(paths))
+    for k, p in enumerate(paths):
+        if stop is not None and stop():
+            break
+        sub = (lambda q, k=k: progress((k + q) / n)) if progress else None
+        try:
+            r, err = analyse(p, progress=sub, stop=stop, **kw), ""
+        except Exception as e:
+            r, err = None, str(e) or e.__class__.__name__
+        out.append((p, r, err))
+        if on_result is not None:
+            on_result(k, p, r, err)
+    if progress:
+        progress(1.0)
+    return out
+
+
+def write_batch_csv(results, f):
+    """The table of several videos: one row each (BATCH_COLS)."""
+    with open(f, "w", newline="", encoding="utf-8-sig") as fh:
+        w = csv.DictWriter(fh, fieldnames=BATCH_COLS)
+        w.writeheader()
+        for p, r, err in results:
+            w.writerow(batch_row(p, r, err))
+
+
 def draw_frame(bgr, res, i):
     """The frame with the stage line (blue), the tilt, and the contact points (yellow) when tracked."""
     im = cv2.cvtColor(bgr, cv2.COLOR_GRAY2BGR) if bgr.ndim == 2 else bgr.copy()
@@ -946,8 +1087,10 @@ def draw_frame(bgr, res, i):
             for x, y in pts:
                 cv2.circle(im, (int(round(x)), int(round(y))), 5, (0, 235, 255), -1)
     txt = "frame %d  t %.2f s  tilt %.2f deg" % (i + 1, res["t"][i], res["theta"][i])
-    if res.get("slide_frame") is not None and i >= res["slide_frame"]:
-        txt += "   SA %.1f deg" % res["sa_bright"]
+    if "sa" not in res:
+        reported_sa(res)
+    if res.get("sa_frame") is not None and i >= res["sa_frame"]:
+        txt += "   SA %.1f deg" % res["sa"]
     fs = max(0.5, w / 1100.0)
     cv2.putText(im, txt, (10, int(30 * fs + 6)), cv2.FONT_HERSHEY_SIMPLEX, fs, (255, 255, 255), 4, cv2.LINE_AA)
     cv2.putText(im, txt, (10, int(30 * fs + 6)), cv2.FONT_HERSHEY_SIMPLEX, fs, (40, 0, 200), 2, cv2.LINE_AA)
@@ -1024,3 +1167,39 @@ def synthetic_tilt_video(path, sa=30.0, speed=4.0, lag=0.4, fps=25.0, tilt_max=6
         with open(video_base(path) + "_info.json", "w", encoding="utf-8") as fh:
             json.dump(dict(sample="synthetic", px_per_mm=float(px_per_mm), type="video"), fh)
     return t_slide
+
+
+# ---------------------------------------------------------------------------------------------------- command line
+def main(argv=None):
+    """python dropyod_sa.py [--contact] [--source Auto] [--scale PX_PER_MM] [--csv table.csv] video [video ...]
+    Wildcards work (also on Windows). Prints the summary of each video; --csv writes one row per video."""
+    import argparse
+    import glob
+    ap = argparse.ArgumentParser(prog="dropyod_sa", description="DropYod sliding angle of tilting-stage videos")
+    ap.add_argument("videos", nargs="+", help="video files (wildcards allowed)")
+    ap.add_argument("--contact", action="store_true", help="track the contact line (ISO 19403-7 roll-off)")
+    ap.add_argument("--source", default="Auto", choices=SOURCES, help="where the tilt comes from")
+    ap.add_argument("--speed", type=float, help="stage speed deg/s (source Speed)")
+    ap.add_argument("--t-start", type=float, default=0.0, help="time the stage starts, s (source Speed)")
+    ap.add_argument("--scale", type=float, help="px per mm (else _info.json or the drop volume)")
+    ap.add_argument("--csv", help="write the table of all videos here")
+    a = ap.parse_args(argv)
+    paths = []
+    for v in a.videos:
+        hits = sorted(glob.glob(v))
+        paths += hits if hits else [v]
+    paths = [p for p in paths if not p.lower().endswith((".csv", ".json"))]
+
+    def show(k, p, r, err):
+        print("== %s" % os.path.basename(p))
+        print("   error: " + err if r is None else "\n".join("   " + s for s in summary_lines(r)))
+    res = analyse_many(paths, on_result=show, source=a.source, speed=a.speed, t_start=a.t_start,
+                       contact=a.contact, scale=a.scale)
+    if a.csv:
+        write_batch_csv(res, a.csv)
+        print("table written to " + a.csv)
+    return 0 if all(r is not None for _, r, _ in res) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
