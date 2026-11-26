@@ -11,14 +11,14 @@ import io
 import ctypes
 import csv
 from collections import deque
-import yodyod_pd as cpd
-import yodyod_ca as cca
+import dropyod_pd as cpd
+import dropyod_ca as cca
 
 try: ctypes.windll.shcore.SetProcessDpiAwareness(1)
 except: pass
 
 # --- Theme ---
-APP_TITLE = "YodYod — drop shape analysis software V.1.0 (contact angle · sliding angle · surface tension) (Copyright © 2026)"
+APP_TITLE = "DropYod — drop shape analysis software V.1.0 (contact angle · sliding angle · surface tension) (Copyright © 2026)"
 CANVAS_W = 900
 CANVAS_H = int(CANVAS_W * 3 / 4)
 
@@ -77,7 +77,7 @@ class DraggablePoint:
     def contains(self, x, y):
         return (self.x - self.r*3 <= x <= self.x + self.r*3) and (self.y - self.r*3 <= y <= self.y + self.r*3)
 
-class YodYodApp:
+class DropYodApp:
     def __init__(self, root):
         self.root = root
         self.root.title(APP_TITLE)
@@ -291,7 +291,7 @@ class YodYodApp:
             "   Batch: every drop in a video, frame at f of the drop time, γ–ln c → CMC,\n"
             "   Γmax = −(1/nRT) dγ/dln c, A = 1/(N_A Γmax)\n\n"
             "=== 2. CONTACT ANGLE (Sessile Drop) ===\n"
-            "Automatic (⚡ Auto, 🎞 every frame of a video): yodyod_ca.py\n"
+            "Automatic (⚡ Auto, 🎞 every frame of a video): dropyod_ca.py\n"
             "1. Baseline: the sample surface, a straight line fitted to the columns where\n"
             "   the dark sample turns bright (sub-pixel, may be tilted), or B1, B2\n"
             "2. Picture turned so that the baseline is level\n"
@@ -311,7 +311,7 @@ class YodYodApp:
             "    turn vertical, a 90° drop read ~65° — replaced)\n\n"
             "Manual route: B1, B2 → Apply Baseline → Select Drop → Cal Drop Edge\n"
             "(✏ / 🧹 edit points) → Fit Edge → Calculate Contact Angle (same fits)\n\n"
-            "=== 3. SLIDING ANGLE (Tilting Stage) === yodyod_sa.py\n"
+            "=== 3. SLIDING ANGLE (Tilting Stage) === dropyod_sa.py\n"
             "Nongnual, Kaewpirom, Damnong, ACS Omega 2022, 7, 13178\n"
             "1. Tilt θ_T of every frame: the straight edge of the stage in a strip\n"
             "   along the side and top of the picture (sub-pixel, RANSAC + total\n"
@@ -1393,7 +1393,7 @@ class YodYodApp:
             anchors.append([float(ix), float(iy)])
         return np.array(anchors, dtype=np.float32)
 
-    # --- CA with the yodyod_ca engine (automatic edge, all fits) ---
+    # --- CA with the dropyod_ca engine (automatic edge, all fits) ---
     def _work_gray_ca(self):
         return cv2.cvtColor(self.rotated_img, cv2.COLOR_RGB2GRAY)
 
@@ -1424,7 +1424,7 @@ class YodYodApp:
         return (rx1, ry1, rx2, ry2)
 
     def _ca_run(self):
-        """Edge, fit and angle of the current picture with the chosen fit; returns the result dict (yodyod_ca)."""
+        """Edge, fit and angle of the current picture with the chosen fit; returns the result dict (dropyod_ca)."""
         gray = self._work_gray_ca()
         base = self._ca_baseline()
         if base is None:
@@ -1482,7 +1482,7 @@ class YodYodApp:
             r = self._ca_run()
         self._ca_show_fit(r)
         if not r["ok"]:
-            messagebox.showwarning("YodYod", "Fit: " + (r["message"] or "no angle"))
+            messagebox.showwarning("DropYod", "Fit: " + (r["message"] or "no angle"))
 
     def _ca_show_fit(self, r):
         self.ca_result = r
@@ -1496,7 +1496,7 @@ class YodYodApp:
         """⚡ Auto: baseline, edge, fit and angle in one step on the current (cropped) picture."""
         if self.rotated_img is None:
             if self.display_frame is None:
-                messagebox.showerror("YodYod", "Open a video first"); return
+                messagebox.showerror("DropYod", "Open a video first"); return
             h, w = self.display_frame.shape[:2]          # no crop yet: use the whole frame
             self.cropped_img = self.display_frame.copy(); self.last_crop_box = (0, 0, w, h)
             self.rotated_img = self.cropped_img.copy()
@@ -1520,7 +1520,7 @@ class YodYodApp:
         if not keep:
             self._ca_set_baseline(r)
         if len(r["edge"]) == 0:
-            messagebox.showerror("YodYod", "No drop found: " + r["message"]); return
+            messagebox.showerror("DropYod", "No drop found: " + r["message"]); return
         self.edge_pts_global = np.asarray(r["edge"], dtype=np.float32); self.edge_edited = False
         self.draw_edge_scatter(self.edge_pts_global, self.img_scale_right, self.offset_x, self.offset_y)
         self._ca_show_fit(r)
@@ -1567,17 +1567,17 @@ class YodYodApp:
             self._ca_show_fit(r)
             if r["ok"]:
                 self.calc_contact_angle_final()
-        from yodyod_video import CompareFitsWindow
+        from dropyod_video import CompareFitsWindow
         self.compare_window = CompareFitsWindow(self.root, rows, summ, on_use=use, title=title)
 
     def open_sa_window(self):
-        from yodyod_slide import SlidingAngleWindow
+        from dropyod_slide import SlidingAngleWindow
         self.sa_window = SlidingAngleWindow(self.root, app=self, theme=THEME)
 
     def open_video_ca_window(self):
         if not self.video_path:
-            messagebox.showinfo("YodYod", "Open a video first (and crop the drop with some of the sample below it)"); return
-        from yodyod_video import VideoCAWindow
+            messagebox.showinfo("DropYod", "Open a video first (and crop the drop with some of the sample below it)"); return
+        from dropyod_video import VideoCAWindow
         self.video_ca_window = VideoCAWindow(self.root, app=self, theme=THEME)
 
     def toggle_erase_mode(self):
@@ -1892,7 +1892,7 @@ class YodYodApp:
         self.cv_res.delete("ov_ca"); self.cv_res.delete("tangent")
         self.last_mode_calc = "CA"
         if not r["ok"]:
-            messagebox.showerror("YodYod", "No contact angle: " + (r["message"] or "fit failed")); return
+            messagebox.showerror("DropYod", "No contact angle: " + (r["message"] or "fit failed")); return
         L, R = r["left"], r["right"]
         Avg = (L + R) / 2
         size = 0.25 * max(40.0, r.get("width_px") or 100.0) * self.img_scale_right
@@ -1922,7 +1922,7 @@ class YodYodApp:
             y += 25
 
     # --- EXPORT ---
-    # --- YodYod: needle scale, Young–Laplace fit, batch, CSV ---
+    # --- DropYod: needle scale, Young–Laplace fit, batch, CSV ---
     def get_drho(self):
         try: return float(self.ent_drho.get())
         except: return DELTA_RHO
@@ -1944,13 +1944,13 @@ class YodYodApp:
 
     def auto_scale_needle(self):
         gray = self._gray_work_image()
-        if gray is None: messagebox.showerror("YodYod", "Load a video and crop the drop (needle at the top of the crop) first."); return
+        if gray is None: messagebox.showerror("DropYod", "Load a video and crop the drop (needle at the top of the crop) first."); return
         try: od = float(self.ent_needle_od.get())
-        except: messagebox.showerror("YodYod", "Needle OD must be a number (mm)"); return
+        except: messagebox.showerror("DropYod", "Needle OD must be a number (mm)"); return
         try:
             ns = cpd.needle_scale(gray, od)
         except Exception as e:
-            messagebox.showerror("YodYod", f"Needle not found: {e}\nCrop so that the needle enters from the top on a bright background."); return
+            messagebox.showerror("DropYod", f"Needle not found: {e}\nCrop so that the needle enters from the top on a bright background."); return
         self.scale_factor = ns["px_per_mm"]; self.real_mm = od
         self.cv_res.delete("ui_scale_box"); self.cv_res.delete("ui_scale_final"); self.cv_res.delete("ui")
         ya, yb = ns["rows"]; ym = (ya + yb) / 2
@@ -1961,14 +1961,14 @@ class YodYodApp:
 
     def calc_yl_fit(self):
         gray = self._gray_work_image()
-        if gray is None: messagebox.showerror("YodYod", "Load a video and crop the drop first."); return
+        if gray is None: messagebox.showerror("DropYod", "Load a video and crop the drop first."); return
         try: od = float(self.ent_needle_od.get())
         except: od = 1.239
         drho = self.get_drho()
         try:
             res, prof = cpd.analyse_image(gray, od, drho, px_per_mm=self.scale_factor if self.scale_factor else None)
         except Exception as e:
-            messagebox.showerror("YodYod", f"Fit failed: {e}"); return
+            messagebox.showerror("DropYod", f"Fit failed: {e}"); return
         self.pd_result, self.pd_prof = res, prof
         self.last_mode_calc = "ST"
         if not self.scale_factor: self.scale_factor = res["px_per_mm"]
@@ -2052,8 +2052,8 @@ class YodYodApp:
 
     def append_csv(self):
         if not self.export_data_st and not self.export_data_ca:
-            messagebox.showwarning("YodYod", "No results to save."); return
-        f = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV", "*.csv")], initialfile="yodyod_results.csv", confirmoverwrite=False)
+            messagebox.showwarning("DropYod", "No results to save."); return
+        f = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV", "*.csv")], initialfile="dropyod_results.csv", confirmoverwrite=False)
         if not f: return
         row = {"video": os.path.basename(self.video_path) if self.video_path else "", "frame": self.current_frame_var.get(), "time": self.current_time_var.get()}
         if self.last_mode_calc == "ST": row.update(self.export_data_st)
@@ -2063,10 +2063,10 @@ class YodYodApp:
             w = csv.DictWriter(fh, fieldnames=list(row.keys()))
             if new: w.writeheader()
             w.writerow(row)
-        messagebox.showinfo("YodYod", f"Row appended to {os.path.basename(f)}")
+        messagebox.showinfo("DropYod", f"Row appended to {os.path.basename(f)}")
 
     def open_batch_window(self):
-        from yodyod_batch import BatchWindow
+        from dropyod_batch import BatchWindow
         BatchWindow(self.root, app=self, theme=THEME)
 
     def copy_results(self):
@@ -2120,7 +2120,7 @@ class YodYodApp:
 
 if __name__ == "__main__":
     root = tk.Tk()
-    app = YodYodApp(root)
+    app = DropYodApp(root)
     try:
         root.mainloop()
     except KeyboardInterrupt:

@@ -1,5 +1,5 @@
 """
-yodyod_sa.py — sliding angle engine for YodYod (no GUI: numpy + OpenCV + SciPy)
+dropyod_sa.py — sliding angle engine for DropYod (no GUI: numpy + OpenCV + SciPy)
 
 A drop sits on a sample on a tilting stage and is filmed from the side with a back light (dark drop, dark stage,
 bright background). The stage turns at a constant speed until the drop slides or rolls off. The sliding angle (SA)
@@ -24,16 +24,21 @@ is the tilt of the stage at that moment.
                slides slowly is seen leaving later than it started, so this method then reads high.
    contact line (new) Each frame is turned back by its tilt about the pivot of the stage, so the sample is where it
                was in the first frame (with the table log, by the smooth log angle). The drop's contact points are
-               then found with yodyod_ca. The drop slides when the rear (uphill) contact point moves downhill and the
-               front one has moved too (a rear line that only recedes is not a slide); moves are counted against the
-               frames just before, so the slow drift of a levelled picture is not one. A drop that creeps and stops
-               first also gets the angle from which it keeps sliding. The angles just before that frame are the advancing
-               (front) and receding (rear) contact angles on the tilted plate. With them and a surface tension, the
-               Furmidge balance m g sin(SA) = k gamma w (cos theta_R - cos theta_A) gives the factor k as a check.
+               then found with dropyod_ca (from the outline alone where the edge cannot be fitted). As in ISO 19403-7,
+               the drop has rolled off (SA) once BOTH three-phase points have moved at least 1 mm downhill of where
+               they were at rest. A drop that only deforms, creeps a little and stops, or whose rear recedes while the
+               front stays pinned, has not. px/mm: given, the calibration in _info.json, or from the drop itself (its
+               volume in px3 at rest against the dosed volume in _info.json); with none, 1 mm is taken as 1/4 of the
+               base. Also reported: the first move of each contact point (against the frames just before, so the
+               slow drift of a levelled picture is not one), the frame from which both move (depinning), and from
+               which the drop keeps sliding. The angles just before depinning are the advancing (front) and receding
+               (rear) contact angles on the tilted plate. With them and a surface tension, the Furmidge balance
+               m g sin(SA) = k gamma w (cos theta_R - cos theta_A) gives the factor k as a check.
 
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as YodYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
 """
 import csv
+import json
 import math
 import os
 import re
@@ -42,7 +47,7 @@ import time
 import cv2
 import numpy as np
 
-import yodyod_ca as cca
+import dropyod_ca as cca
 
 FIT_LO, FIT_HI = 1.0, 85.0      # deg: frames used for the straight line theta_T(t)
 STRIP_FRAC = 0.146              # strip width / picture width: 100 px on the 684 px picture of the paper
@@ -407,11 +412,14 @@ def level_to_image(pts, tau_deg, pivot):
 
 # ---------------------------------------------------------------------------------------------------- pass 2
 def track_contact_lines(path, tau, pivot=None, method="Polynomial", roi=None, baseline=None, until=None,
-                        progress=None, stop=None, on_frame=None):
+                        progress=None, stop=None, on_frame=None, tau_alt=None):
     """Contact points of the drop in every frame, in the levelled frame (the stage fixed as in the first frame).
     tau: signed tilt of the stage IN THE PICTURE per frame (zeros when the camera tilts with the stage).
-    Returns (records, baseline). Record: frame, ok, message, x_left, x_right, left, right, width_px, height_px,
-    volume_px3, x_center, area_px."""
+    tau_alt: the same tilt as measured frame by frame (when tau is the smooth one from the table log): a frame in which
+    the drop is lost is levelled again by it.
+    Returns (records, baseline). Record: frame, ok, fit, message, x_left, x_right, left, right, width_px, height_px,
+    volume_px3, x_center, area_px. ok: the contact points were found; fit: also the contact angles (when the edge
+    cannot be fitted, the contact points come from the outline and the angles are nan)."""
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
         raise IOError("cannot open " + str(path))
@@ -426,11 +434,18 @@ def track_contact_lines(path, tau, pivot=None, method="Polynomial", roi=None, ba
     W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     H = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-    def level(f, i):
+    alt = None
+    if tau_alt is not None and turn:
+        alt = np.full(n, np.nan)
+        a_ = np.asarray(tau_alt, float)[:n]
+        alt[:len(a_)] = a_
+
+    def level(f, i, angle=None):
         g = cca.to_gray(f)
-        if not turn or abs(tau[i]) < 1e-3:
+        a = tau[i] if angle is None else angle
+        if not turn or abs(a) < 1e-3:
             return g
-        return cv2.warpAffine(g, level_matrix(tau[i], pivot), (W, H), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+        return cv2.warpAffine(g, level_matrix(a, pivot), (W, H), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
                               borderMode=cv2.BORDER_CONSTANT, borderValue=int(np.percentile(g, 95)))
 
     if baseline is None:                    # the sample surface, from frames before the stage turns
@@ -460,15 +475,41 @@ def track_contact_lines(path, tau, pivot=None, method="Polynomial", roi=None, ba
         if not ok:
             break
         g = level(f, i)
-        r = cca.measure(g, baseline, method, x_hint=hint, roi=roi)
-        if r["ok"] and hint is not None and last_w and abs(r["x_center"] - hint) > 0.8 * last_w:
-            r["ok"], r["message"] = False, "another object (jumped {:.0f} px)".format(r["x_center"] - hint)
-        rec = dict(frame=i, ok=bool(r["ok"]), message=r["message"], x_left=float("nan"), x_right=float("nan"),
-                   left=r["left"], right=r["right"], width_px=r["width_px"], height_px=r["height_px"],
-                   volume_px3=r["volume_px3"], x_center=r["x_center"], area_px=r["area_px"])
-        if r["ok"]:
-            rec["x_left"], rec["x_right"] = float(r["contact_left"][0]), float(r["contact_right"][0])
-            hint, last_w, lost = r["x_center"], r["width_px"], 0
+
+        def contact(base_i):
+            r = cca.measure(g, base_i, method, x_hint=hint, roi=roi)
+            if r["ok"]:
+                return r, (r["contact_left"][0], r["contact_right"][0]), r["message"]
+            if (hint is not None and last_w and r["message"].startswith(FIT_FALLBACK)
+                    and r["foot_left"] is not None and r["foot_right"] is not None
+                    and 0.5 * last_w <= r["foot_right"][0] - r["foot_left"][0] <= 3.0 * last_w):
+                # the drop is there but its edge cannot be fitted (a sliding drop drawn out, with a very low rear
+                # angle, or blurred): its contact points from the outline alone, without contact angles
+                return r, (r["foot_left"][0], r["foot_right"][0]), "contact points from the outline (%s)" % r["message"]
+            return r, None, r["message"]
+        r, xs, msg = contact(baseline)
+        if xs is None and hint is not None and alt is not None and np.isfinite(alt[i]) and abs(alt[i] - tau[i]) > 0.1:
+            # a frame levelled by the smooth table angle can be off the true tilt in the picture (the stage shakes):
+            # the sample surface is then not on the baseline and swallows the foot of the drop. Level it by the
+            # tilt measured in the picture instead.
+            g_keep = g
+            g = level(f, i, alt[i])
+            r2, xs2, msg2 = contact(baseline)
+            if xs2 is not None:
+                r, xs, msg = r2, xs2, (msg2 + "; " if msg2 else "") + "levelled by the tilt in the picture"
+            else:
+                g = g_keep
+        xc = (xs[0] + xs[1]) / 2.0 if xs is not None else r["x_center"]
+        if xs is not None and hint is not None and last_w and abs(xc - hint) > 0.8 * last_w:
+            xs, msg = None, "another object (jumped {:.0f} px)".format(xc - hint)
+        fitted = xs is not None and bool(r["ok"]) and not msg.startswith("contact points from the outline")
+        rec = dict(frame=i, ok=xs is not None, fit=fitted, message=msg, x_left=float("nan"), x_right=float("nan"),
+                   left=r["left"] if fitted else float("nan"), right=r["right"] if fitted else float("nan"),
+                   width_px=(xs[1] - xs[0]) if xs is not None else r["width_px"], height_px=r["height_px"],
+                   volume_px3=r["volume_px3"], x_center=xc, area_px=r["area_px"])
+        if xs is not None:
+            rec["x_left"], rec["x_right"] = float(xs[0]), float(xs[1])
+            hint, last_w, lost = xc, rec["width_px"], 0
         elif hint is not None:
             lost += 1
         recs.append(rec)
@@ -484,49 +525,75 @@ def track_contact_lines(path, tau, pivot=None, method="Polynomial", roi=None, ba
 
 REF_FRAMES = 5                          # a contact point has moved when it is thr px past the median of the 5 frames before
 ABSENT = ("No drop", "Drop outline too small", "Too small", "Drop touches", "another object")   # messages: no drop seen
+FIT_FALLBACK = ("Fit failed", "Not a drop shape", "Poor fit")    # the drop is there, its edge could not be fitted
+ROLL_OFF_MM = 1.0                       # ISO 19403-7: roll-off once both three-phase points have moved at least 1 mm
+ROLL_OFF_BASE = 0.25                    # no scale: 1 mm taken as this part of the base (10-20 uL drops: 3.5-5 mm)
 
 
-def find_onset(recs, tilt_abs, downhill, thr_px=None):
+def rest_records(recs, tilt_abs):
+    """Records of the drop at rest before the stage turns (tilt < 0.5 deg), with fitted contact angles."""
+    ok = [r for r in recs if r["ok"] and r.get("fit", True)]
+    return [r for r in ok if np.isfinite(tilt_abs[r["frame"]]) and tilt_abs[r["frame"]] < 0.5][:30] or ok[:5]
+
+
+def find_onset(recs, tilt_abs, downhill, thr_px=None, roll_px=None):
     """When the drop starts to slide.
 
-    A contact point has moved in the first frame in which it is more than thr px downhill of the median of the
-    REF_FRAMES good frames before it, and stays there for the next 3 frames. Comparing with the frames just before
-    (not with the first frame) lets the small slow drift of a levelled picture pass (a pivot or tilt a little off moves
-    every point of the sample by a few px over 30 deg).
-    rear_move / front_move: the first move of each contact point. rear: the frame from which BOTH have moved, i.e. the
-    drop slides (a rear contact line that only recedes while the front stays pinned is not a slide). In the usual case
-    the front goes first and this is the frame in which the rear moves. lost: the drop vanished between two frames.
-    steady: the first frame (from rear on) from which the rear keeps moving (at least 1 px per frame) as long as it is tracked; a drop
-    that creeps, stops and then slides away has steady later than rear.
-    Returns dict(rear, front, rear_move, front_move, steady, thr, x0_rear, x0_front, noise, lost)."""
+    rolloff (the sliding angle, ISO 19403-7): the first frame in which BOTH contact points (three-phase points) are
+    at least roll_px (1 mm) downhill of where they were at rest, and still are in the next 2 frames. A drop that only
+    deforms, creeps a little and stops, or whose rear recedes while the front stays pinned, has not rolled off.
+    The first moves, for the record: a contact point has moved in the first frame in which it is more than thr px
+    downhill of the median of the REF_FRAMES good frames before it, and stays there for the next 3 frames. Comparing
+    with the frames just before (not with the first frame) lets the small slow drift of a levelled picture pass (a
+    pivot or tilt a little off moves every point of the sample by a few px over 30 deg).
+    rear_move / front_move: the first move of each contact point. rear: the frame from which BOTH have moved (the
+    drop depins; the front usually goes first). lost: the drop vanished between two frames (then rolloff = rear).
+    steady: the first frame (from rear on) from which the rear keeps moving (at least 1 px per frame) as long as it is
+    tracked; a drop that creeps, stops and then slides away has steady later than rear.
+    Returns dict(rolloff, rolloff_rear, rolloff_front, roll_px, rear, front, rear_move, front_move, steady, thr,
+    x0_rear, x0_front, w0, noise, lost)."""
     ok = [r for r in recs if r["ok"]]
-    out = dict(rear=None, front=None, rear_move=None, front_move=None, steady=None, thr=float("nan"),
-               x0_rear=float("nan"), x0_front=float("nan"), noise=float("nan"), lost=False)
+    out = dict(rolloff=None, rolloff_rear=None, rolloff_front=None, roll_px=float("nan"), rear=None, front=None,
+               rear_move=None, front_move=None, steady=None, thr=float("nan"), x0_rear=float("nan"),
+               x0_front=float("nan"), w0=float("nan"), noise=float("nan"), lost=False)
     if len(ok) < 4:
         return out
     rear_key, front_key = ("x_left", "x_right") if downhill > 0 else ("x_right", "x_left")
-    rest = [r for r in ok if np.isfinite(tilt_abs[r["frame"]]) and tilt_abs[r["frame"]] < 0.5][:30] or ok[:5]
+    rest = rest_records(recs, tilt_abs)
     xr = np.array([r[rear_key] for r in rest])
     xf = np.array([r[front_key] for r in rest])
     out["x0_rear"], out["x0_front"] = float(np.median(xr)), float(np.median(xf))
     noise = 1.4826 * float(np.median(np.abs(xr - np.median(xr))))
     w0 = float(np.median([r["width_px"] for r in rest]))
     thr = thr_px if thr_px else max(2.0, 0.02 * w0, 4.0 * noise)
-    out["thr"], out["noise"] = thr, noise
+    out["thr"], out["noise"], out["w0"] = thr, noise, w0
+    out["roll_px"] = roll_px = float(roll_px) if roll_px else ROLL_OFF_BASE * w0
     byf = {r["frame"]: r for r in recs}
     last = recs[-1]["frame"] if recs else 0
 
-    def first_move(key):
+    def good_records(key):
         # frames in which this contact point is far (> 3 thr and > 10 % of the base) from the median of the 3 good
         # frames on each side are a wrong outline (the needle, a reflection), not a move: leave them out
         x_all = np.array([r[key] for r in ok])
         big = max(3.0 * thr, 0.1 * w0)
         bad = set()
-        for j in range(len(ok)):
-            nb = np.r_[x_all[max(0, j - 3):j], x_all[j + 1:j + 4]]
-            if len(nb) >= 3 and abs(x_all[j] - np.median(nb)) > big:
+        for j in range(1, len(ok) - 1):
+            # as many neighbours on each side (up to 3): the last frames of a fast slide are not taken as bad
+            k = min(3, j, len(ok) - 1 - j)
+            nb = np.r_[x_all[j - k:j], x_all[j + 1:j + 1 + k]]
+            if abs(x_all[j] - np.median(nb)) > big:
                 bad.add(ok[j]["frame"])
-        use = [r for r in ok if r["frame"] not in bad]
+        return [r for r in ok if r["frame"] not in bad], bad
+
+    def first_past(key, x0):
+        use, _ = good_records(key)
+        for j, r in enumerate(use):
+            if downhill * (r[key] - x0) >= roll_px and all(downhill * (q[key] - x0) >= roll_px for q in use[j + 1:j + 3]):
+                return r["frame"]
+        return None
+
+    def first_move(key):
+        use, bad = good_records(key)
         xs = np.array([r[key] for r in use])
         for j in range(3, len(use)):             # at least 3 frames before it: one bad frame does not move the median
             ref = float(np.median(xs[max(0, j - REF_FRAMES):j]))
@@ -543,13 +610,14 @@ def find_onset(recs, tilt_abs, downhill, thr_px=None):
         out["rear"] = max(out["rear_move"], out["front_move"])
         out["front"] = out["front_move"]
         # steady: rear speed (median of 3) >= 1 px/frame from there to the last frame the drop is tracked
-        fr = np.array([r["frame"] for r in ok], float)
-        xs = np.array([r[rear_key] for r in ok])
+        use, _ = good_records(rear_key)
+        fr = np.array([r["frame"] for r in use], float)
+        xs = np.array([r[rear_key] for r in use])
         v = np.r_[0.0, downhill * np.diff(xs) / np.maximum(1.0, np.diff(fr))]
         vm = np.array([np.median(v[max(1, k - 1):k + 2]) if k else 0.0 for k in range(len(v))])
         j0 = int(np.searchsorted(fr, out["rear"]))
         vmin = max(1.0, 0.3 * thr)
-        for s in range(j0, len(ok)):
+        for s in range(j0, len(use)):
             if np.all(vm[s:] >= vmin):
                 out["steady"] = int(fr[s])
                 break
@@ -560,7 +628,42 @@ def find_onset(recs, tilt_abs, downhill, thr_px=None):
                 and len(after) >= 3 and len(gone) >= 0.6 * len(after)):
             out["rear"] = out["steady"] = after[0]["frame"]
             out["lost"] = True
+    out["rolloff_rear"] = first_past(rear_key, out["x0_rear"])
+    out["rolloff_front"] = first_past(front_key, out["x0_front"])
+    if out["rolloff_rear"] is not None and out["rolloff_front"] is not None:
+        out["rolloff"] = max(out["rolloff_rear"], out["rolloff_front"])
+    elif out["lost"]:
+        out["rolloff"] = out["rear"]
     return out
+
+
+def read_info(path):
+    """The _info.json that DSA Camera writes next to the video (dict, or {} when there is none)."""
+    p = video_base(path) + "_info.json"
+    try:
+        with open(p, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def drop_scale(path, recs, tilt_abs, scale=None):
+    """px per mm, and where it came from: given, the calibration in _info.json (px_per_mm), or the drop itself: its
+    volume in px3 at rest (a sessile drop turned about its axis) against the dosed volume in _info.json (1 uL = 1 mm3;
+    5 % off in volume is 1.7 % off in scale). (None, '') when none of these is there."""
+    if scale:
+        return float(scale), "given"
+    info = read_info(path)
+    s = info.get("px_per_mm")
+    if isinstance(s, (int, float)) and s > 0:
+        return float(s), "calibration in _info.json"
+    vol = (info.get("dosing_method") or {}).get("volume_ul")
+    if isinstance(vol, (int, float)) and vol > 0:
+        v = [r["volume_px3"] for r in rest_records(recs, tilt_abs) if np.isfinite(r.get("volume_px3", np.nan))]
+        if v and np.median(v) > 0:
+            return float((np.median(v) / vol) ** (1.0 / 3.0)), "from the drop volume (%g uL)" % vol
+    return None, ""
 
 
 def furmidge(sa_deg, theta_a, theta_r, w_mm, vol_ul, gamma_mnm, rho_kgm3=997.0):
@@ -654,7 +757,7 @@ def analyse(path, source="Auto", strip=None, side="auto", speed=None, t_start=0.
             until = min(n, res["events"][res["event"]]["frame"] + int(fps) + 5)
         cprog = (lambda p: progress(0.5 + 0.5 * p)) if progress else None
         recs, base = track_contact_lines(path, tau_pic, pivot, track_method, roi, until=until, progress=cprog,
-                                         stop=stop, on_frame=on_contact)
+                                         stop=stop, on_frame=on_contact, tau_alt=tau if tau_pic is not tau else None)
         okr = [r for r in recs if r["ok"]]
         downhill = 0
         if pic_seen:
@@ -664,9 +767,14 @@ def analyse(path, source="Auto", strip=None, side="auto", speed=None, t_start=0.
         if downhill == 0 and len(okr) >= 4:
             downhill = 1 if okr[-1]["x_center"] >= okr[0]["x_center"] else -1
         downhill = downhill or 1
-        on = find_onset(recs, theta, downhill)
+        px_mm, scale_src = drop_scale(path, recs, theta, scale)
+        on = find_onset(recs, theta, downhill, roll_px=ROLL_OFF_MM * px_mm if px_mm else None)
+        if not px_mm:
+            scale_src = "no scale: 1 mm taken as %g of the base (%.0f px)" % (ROLL_OFF_BASE, on["roll_px"])
+            warn.append("No px/mm (none given, none in _info.json, no drop volume): the roll-off distance of 1 mm "
+                        "was taken as %g of the drop base" % ROLL_OFF_BASE)
         c = dict(recs=recs, baseline=base, pivot=pivot, pivot_rms=piv_rms, tau_pic=tau_pic, downhill=downhill,
-                 onset=on, method=track_method, angle_method=angle_method)
+                 onset=on, method=track_method, angle_method=angle_method, px_per_mm=px_mm, scale_source=scale_src)
         if on["rear"] is not None:
             # angles just before the drop moves: the selected fit on the last 3 frames with the drop at rest
             before = [r for r in okr if r["frame"] < on["rear"]][-3:]
@@ -694,6 +802,15 @@ def analyse(path, source="Auto", strip=None, side="auto", speed=None, t_start=0.
                         "did not slide" % (which, k + 1, float(theta[k]), "front" if which == "rear" else "rear"))
         else:
             warn.append("The drop was not seen to move: crop around the drop with some of the sample below it")
+        if on["rear"] is not None and on["rolloff"] is None:
+            last_ok = okr[-1]["frame"] if okr else 0
+            warn.append("Both contact lines moved (from frame %d, %.1f deg) but did not both get %.1f mm (%.0f px) from "
+                        "where they were before the drop was lost (frame %d): no roll-off angle"
+                        % (on["rear"] + 1, float(theta[on["rear"]]), ROLL_OFF_MM, on["roll_px"], last_ok + 1))
+        nfb = sum(1 for r in okr if not r.get("fit", True))
+        if nfb:
+            warn.append("In %d frame(s) the edge of the drop could not be fitted: its contact points there come from the "
+                        "outline alone" % nfb)
         res["contact"] = c
     set_event(res, res["event"])
     res["seconds"] = time.perf_counter() - t0
@@ -720,7 +837,7 @@ def set_event(res, k):
     c = res.get("contact")
     if c:
         on = c["onset"]
-        for key in ("rear", "front", "steady"):
+        for key in ("rolloff", "rear", "front", "rear_move", "steady"):
             c["sa_" + key] = c["sa_%s_frame" % key] = c["t_" + key] = float("nan")
             c["sa_%s_before" % key] = float("nan")
             if on.get(key) is not None:
@@ -728,7 +845,7 @@ def set_event(res, k):
                 c["sa_" + key], c["sa_%s_frame" % key] = theta_at(res, on[key])
                 c["sa_%s_before" % key] = theta_at(res, max(0, on[key] - 1))[0]   # last frame still at rest
         c["furmidge"] = None
-        s, gm = res.get("scale"), res.get("gamma")
+        s, gm = res.get("scale") or c.get("px_per_mm"), res.get("gamma")
         if s and gm and np.isfinite(c.get("sa_rear", np.nan)) and "theta_adv" in c:
             c["w_mm"] = c["w_px"] / s
             c["vol_ul"] = c["vol_px3"] / s ** 3
@@ -751,12 +868,21 @@ def summary_lines(res):
     c = res.get("contact")
     if c:
         on = c["onset"]
-        if on["rear"] is not None:
-            L.append("Contact line: rear moves at frame %d, t = %.3f s -> SA = %.2f deg (still at rest one frame before: "
-                     "%.2f deg)%s" % (on["rear"] + 1, c["t_rear"], c["sa_rear"], c["sa_rear_before"],
-                                      " (drop lost between two frames)" if on["lost"] else ""))
-        if on["front"] is not None:
-            L.append("  front moves at frame %d -> %.2f deg" % (on["front"] + 1, c["sa_front"]))
+        mm = "%.1f mm = %.0f px" % (ROLL_OFF_MM, on["roll_px"]) if c.get("px_per_mm") else "%.0f px" % on["roll_px"]
+        scale_txt = ("%.1f px/mm, %s" % (c["px_per_mm"], c["scale_source"]) if c.get("px_per_mm")
+                     else c.get("scale_source", ""))
+        if on.get("rolloff") is not None:
+            L.append("Contact line (ISO 19403-7: both three-phase points moved %s; %s): roll-off at frame %d, "
+                     "t = %.3f s -> SA = %.2f deg (one frame before: %.2f deg)%s"
+                     % (mm, scale_txt, on["rolloff"] + 1, c["t_rolloff"], c["sa_rolloff"], c["sa_rolloff_before"],
+                        " (drop lost between two frames)" if on["lost"] else ""))
+        elif on["rear"] is not None:
+            L.append("Contact line: no roll-off (both points did not get %s from where they were; %s)" % (mm, scale_txt))
+        if on["rear"] is not None and not on["lost"]:
+            L.append("  first moves: front at frame %d (%.2f deg), rear at frame %d (%.2f deg) -> both moving from "
+                     "%.2f deg (at rest one frame before: %.2f deg)"
+                     % (on["front"] + 1, c["sa_front"], on["rear_move"] + 1, c["sa_rear_move"], c["sa_rear"],
+                        c["sa_rear_before"]))
         if on.get("steady") is not None and on["steady"] != on["rear"]:
             L.append("  the drop crept, then keeps sliding from frame %d -> %.2f deg" % (on["steady"] + 1,
                                                                                        c["sa_steady"]))
@@ -779,7 +905,7 @@ def write_csv(res, f):
     fit = res["fit"]
     with open(f, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
-        w.writerow(["# YodYod sliding angle", os.path.basename(res["path"])])
+        w.writerow(["# DropYod sliding angle", os.path.basename(res["path"])])
         for line in summary_lines(res):
             w.writerow(["# " + line])
         w.writerow(["frame", "t_s", "tilt_deg", "tilt_fit_deg", "tilt_picture_signed_deg", "line_points",
@@ -832,14 +958,15 @@ def draw_frame(bgr, res, i):
 def synthetic_tilt_video(path, sa=30.0, speed=4.0, lag=0.4, fps=25.0, tilt_max=60.0, W=684, H=536,
                          pivot=(220.0, 380.0), surface_y=330.0, drop_x=330.0, base=150.0, theta0=75.0, k_def=0.4,
                          accel=4000.0, stage_end=470.0, camera_tilts=False, noise=2.0, seed=0, ss=2, stripe=None,
-                         log=False):
+                         log=False, px_per_mm=None):
     """A tilting-stage video for tests: a dark stage that turns about `pivot` at `speed` deg/s (from t = lag) up to
     tilt_max, with a drop on it. Before SA the contact points stay put while the front angle grows and the rear one
     falls (theta0 +- k_def * tilt). At SA the drop slides downhill with `accel` px/s2 and vanishes once its centre
     passes the end of the stage. camera_tilts: the camera turns with the stage (nothing turns in the picture) and the
     table angle is written to <video>_times.csv (table_deg), as DSA Camera does; log: write it also when the stage
     turns in the picture. stripe: (depth, thickness) px of a bright band inside the stage below its surface (a glass
-    slide on a dark holder, as on the DSA30 of 2026-11-25). Returns the true slide time."""
+    slide on a dark holder, as on the DSA30 of 2026-11-25). px_per_mm: also write <video>_info.json with this
+    calibration, as DSA Camera does. Returns the true slide time."""
     rng = np.random.default_rng(seed)
     t_slide = lag + sa / speed
     t_end = lag + tilt_max / speed + 1.5
@@ -893,4 +1020,7 @@ def synthetic_tilt_video(path, sa=30.0, speed=4.0, lag=0.4, fps=25.0, tilt_max=6
             w.writerow(["frame", "time_s", "table_deg"])
             for i, t, tau in rows:
                 w.writerow([i, "%.4f" % t, "%.4f" % tau])
+    if px_per_mm:
+        with open(video_base(path) + "_info.json", "w", encoding="utf-8") as fh:
+            json.dump(dict(sample="synthetic", px_per_mm=float(px_per_mm), type="video"), fh)
     return t_slide

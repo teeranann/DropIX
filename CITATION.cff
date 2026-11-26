@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "If you use YodYod in academic work, please cite it as below."
-title: "YodYod - drop shape analysis software (contact angle, sliding angle and surface tension)"
+message: "If you use DropYod in academic work, please cite it as below."
+title: "DropYod - drop shape analysis software (contact angle, sliding angle and surface tension)"
 abstract: >-
   A desktop application (Python, Tkinter, OpenCV, SciPy) for drop-shape analysis from
   images and videos: sessile-drop contact angle, sliding angle on a tilting stage, and pendant-drop surface tension
@@ -13,8 +13,8 @@ authors:
     given-names: Teeranan
     email: teeranan.no@buu.ac.th
     affiliation: "Department of Chemistry, Faculty of Science, Burapha University, Chonburi, Thailand"
-repository-code: "https://github.com/teeranann/YodYod"
-url: "https://github.com/teeranann/YodYod"
+repository-code: "https://github.com/teeranann/DropYod"
+url: "https://github.com/teeranann/DropYod"
 license-url: "https://polyformproject.org/licenses/noncommercial/1.0.0"
 keywords:
   - contact angle

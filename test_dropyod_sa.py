@@ -1,4 +1,4 @@
-"""Regression tests of the sliding angle engine (python test_yodyod_sa.py, about 3 minutes).
+"""Regression tests of the sliding angle engine (python test_dropyod_sa.py, about 3 minutes).
 
 Synthetic tilting-stage videos with a known sliding angle, and the sample video of the paper
 (X-SampleVideo.avi from github.com/teeranann/slidingangle; set SA_SAMPLE_VIDEO to its path, or put it next to this file
@@ -11,10 +11,10 @@ import tempfile
 import cv2
 import numpy as np
 
-import yodyod_sa as sa
+import dropyod_sa as sa
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TMP = tempfile.mkdtemp(prefix="yodyod_sa_")
+TMP = tempfile.mkdtemp(prefix="dropyod_sa_")
 
 
 def check(cond, msg):
@@ -48,7 +48,11 @@ def test_sliding_drop_picture():
     check(abs(f["speed"] - 4.0) < 0.02 and abs(f["lag"] - 0.4) < 0.05, "speed %.3f lag %.3f" % (f["speed"], f["lag"]))
     check(c["pivot"] is not None and math.hypot(c["pivot"][0] - 220, c["pivot"][1] - 380) < 3, "pivot %s" % (c["pivot"],))
     check(c["downhill"] == 1, "downhill")
-    check(30.0 - 0.05 <= c["sa_rear"] <= 30.35, "SA contact line %.2f" % c["sa_rear"])
+    check(30.0 - 0.05 <= c["sa_rear"] <= 30.35, "contact lines first move %.2f" % c["sa_rear"])
+    # no px/mm here: 1 mm is taken as 1/4 of the base (150 px -> 37.5 px), reached sqrt(2 * 37.5 / 4000) s after SA
+    sa_iso = 30.0 + 4.0 * math.sqrt(2 * 37.5 / 4000.0)
+    check(abs(c["sa_rolloff"] - sa_iso) < 0.25, "SA roll-off %.2f (expected %.2f)" % (c["sa_rolloff"], sa_iso))
+    check(c["px_per_mm"] is None and any("No px/mm" in w for w in r["warnings"]), "no scale: %s" % c["scale_source"])
     check(30.0 <= r["sa_bright"] <= 31.6, "SA brightness %.2f (the drop leaves later than it starts)" % r["sa_bright"])
     check(abs(c["theta_adv"] - 87.0) < 2 and abs(c["theta_rec"] - 63.0) < 2,
           "advancing %.1f receding %.1f" % (c["theta_adv"], c["theta_rec"]))
@@ -60,7 +64,8 @@ def test_camera_tilts_with_table():
     sa.synthetic_tilt_video(p, sa=20.0, speed=2.0, lag=0.4, tilt_max=30.0, camera_tilts=True)
     r = sa.analyse(p, contact=True)
     check(r["source"] == "Table log", r["source"])
-    check(19.95 <= r["contact"]["sa_rear"] <= 20.2, "SA %.2f" % r["contact"]["sa_rear"])
+    check(19.95 <= r["contact"]["sa_rear"] <= 20.2, "contact lines first move %.2f" % r["contact"]["sa_rear"])
+    check(20.1 <= r["contact"]["sa_rolloff"] <= 20.5, "SA roll-off %.2f" % r["contact"]["sa_rolloff"])
     r2 = sa.analyse(p, source="Speed", speed=2.0, t_start=0.4)
     check(abs(r2["sa_bright"] - r["sa_bright"]) < 0.02, "speed %.2f vs log %.2f" % (r2["sa_bright"], r["sa_bright"]))
     try:
@@ -75,7 +80,7 @@ def test_bright_stripe_inside_the_sample():
     the table angle in _times.csv. The baseline is the top of the sample, not the stripe (it was found 50 px too low
     and no drop was tracked); the picture is levelled with the smooth table angle."""
     p = os.path.join(TMP, "slide_stripe.avi")
-    sa.synthetic_tilt_video(p, sa=25.0, speed=3.0, lag=0.4, tilt_max=35.0, stripe=(40, 12), log=True)
+    sa.synthetic_tilt_video(p, sa=25.0, speed=3.0, lag=0.4, tilt_max=35.0, stripe=(40, 12), log=True, px_per_mm=40.0)
     f0 = sa._read_frames(p, [0])[0]
     y_mid, slope = sa.cca.find_surface(f0)
     check(abs(y_mid - 330.0) < 1.0 and abs(slope) < 0.005, "surface y %.1f slope %.4f (stripe at 370)" % (y_mid, slope))
@@ -83,7 +88,11 @@ def test_bright_stripe_inside_the_sample():
     c = r["contact"]
     check(r["source"] == "Table log" and r["pic_seen"], "source %s, picture turns %s" % (r["source"], r["pic_seen"]))
     check(c["pivot"] is not None and math.hypot(c["pivot"][0] - 220, c["pivot"][1] - 380) < 3, "pivot %s" % (c["pivot"],))
-    check(25.0 - 0.05 <= c["sa_rear"] <= 25.4, "SA contact line %.2f" % c["sa_rear"])
+    check(25.0 - 0.05 <= c["sa_rear"] <= 25.4, "contact lines first move %.2f" % c["sa_rear"])
+    # ISO 19403-7: both contact points 1 mm (40 px, from _info.json) down: sqrt(2 * 40 / 4000) s after SA
+    sa_iso = 25.0 + 3.0 * math.sqrt(2 * 40.0 / 4000.0)
+    check(c["px_per_mm"] == 40.0 and "_info.json" in c["scale_source"], "scale %s %s" % (c["px_per_mm"], c["scale_source"]))
+    check(abs(c["sa_rolloff"] - sa_iso) < 0.2, "SA roll-off %.2f (expected %.2f)" % (c["sa_rolloff"], sa_iso))
 
 
 def test_slow_drift_and_pinned_front():
@@ -99,18 +108,22 @@ def test_slow_drift_and_pinned_front():
     drift = 0.07 * np.arange(n)
     xl, xr = 300.0 + drift, 440.0 + drift
     xl[2:4] = 262.0                                    # the needle taken for the drop in two frames
-    on = sa.find_onset(recs(xl, xr), tilt, 1)
-    check(on["rear"] is None and on["rear_move"] is None and on["front_move"] is None, "drift moved: %s" % on)
+    on = sa.find_onset(recs(xl, xr), tilt, 1, roll_px=40)
+    check(on["rear"] is None and on["rear_move"] is None and on["front_move"] is None and on["rolloff"] is None,
+          "drift moved: %s" % on)
     xl2 = xl + np.clip(np.arange(n) - 70, 0, None) * 1.0          # rear recedes from frame 71, front pinned
-    on = sa.find_onset(recs(xl2, xr), tilt, 1)
-    check(on["rear"] is None and on["rear_move"] is not None and 70 <= on["rear_move"] <= 76, "pinned front: %s" % on)
+    on = sa.find_onset(recs(xl2, xr), tilt, 1, roll_px=40)
+    check(on["rear"] is None and on["rear_move"] is not None and 70 <= on["rear_move"] <= 76 and on["rolloff"] is None,
+          "pinned front: %s" % on)
     move = np.zeros(n)                                 # creep 3 px/frame at 60-65, stop, slide away from 80
     move[60:66] = 3.0
     move[80:] = 6.0
     xs = np.cumsum(move)
-    on = sa.find_onset(recs(xl + xs, xr + xs), tilt, 1)
+    on = sa.find_onset(recs(xl + xs, xr + xs), tilt, 1, roll_px=40)
     check(on["rear"] == on["front"] and 60 <= on["rear"] <= 62, "creep onset %s" % on)
     check(on["steady"] is not None and 80 <= on["steady"] <= 81, "steady %s" % on)
+    # the creep (18 px) is under 1 mm (40 px): it rolls off once the slide has added the rest (with the drift)
+    check(on["rolloff"] is not None and 81 <= on["rolloff"] <= 84, "roll-off %s" % on)
 
 
 def _dsa30_dir():
@@ -125,7 +138,9 @@ def test_dsa30_videos_20261125():
     """Krüss DSA30 sliding-angle videos of 2026-11-25 (dark sample with a bright stripe, 3.35 fps, 1.709 deg/s;
     set SA_DSA30_DIR to the folder). Seen in the levelled frames: T9 rests until 31.0 deg and slides from 31.5 deg;
     T10 creeps from 21.3-21.8 deg, pauses, and keeps sliding from about 25.4 deg; on T8 only the rear line recedes
-    (from about 35 deg), the front stays pinned up to 88 deg."""
+    (from about 35 deg), the front stays pinned up to 88 deg. No px/mm in _info.json: the scale comes from the dosed
+    volume (12 / 20 uL, about 36 px/mm). ISO 19403-7 (both contact points 1 mm down): T9 34.6 deg (its rear lags,
+    the drop draws out; frames 69-70 need the outline and the picture tilt), T10 27.4 deg, T8 none."""
     d = _dsa30_dir()
     if d is None:
         print("     (DSA30 videos not found: skipped)")
@@ -133,13 +148,16 @@ def test_dsa30_videos_20261125():
     import glob
     vid = lambda tag: glob.glob(os.path.join(d, "*_%s-VIDEO.mp4" % tag))[0]
     c = sa.analyse(vid("T9"), contact=True)["contact"]
-    check(30.9 <= c["sa_rear"] <= 32.0, "T9 SA %.2f" % c["sa_rear"])
+    check(30.9 <= c["sa_rear"] <= 32.0, "T9 first move %.2f" % c["sa_rear"])
+    check(34.0 <= c["sa_rolloff"] <= 35.2, "T9 SA roll-off %.2f" % c["sa_rolloff"])
+    check(33.0 <= c["px_per_mm"] <= 39.0 and "volume" in c["scale_source"], "T9 scale %s" % c["px_per_mm"])
     c = sa.analyse(vid("T10"), contact=True)["contact"]
     check(21.0 <= c["sa_rear"] <= 22.6, "T10 depinning %.2f" % c["sa_rear"])
     check(24.8 <= c["sa_steady"] <= 26.5, "T10 steady sliding %.2f" % c["sa_steady"])
+    check(26.9 <= c["sa_rolloff"] <= 28.0, "T10 SA roll-off %.2f" % c["sa_rolloff"])
     r = sa.analyse(vid("T8"), contact=True)
-    check(r["contact"]["onset"]["rear"] is None and not np.isfinite(r["contact"]["sa_rear"]),
-          "T8 slide reported at %.2f" % r["contact"]["sa_rear"])
+    check(r["contact"]["onset"]["rear"] is None and r["contact"]["onset"]["rolloff"] is None
+          and not np.isfinite(r["contact"]["sa_rolloff"]), "T8 slide reported at %.2f" % r["contact"]["sa_rolloff"])
     check(any("did not slide" in w for w in r["warnings"]), "T8 warnings %s" % r["warnings"])
 
 

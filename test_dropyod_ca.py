@@ -1,5 +1,5 @@
 """Regression tests for the sessile-drop contact angle engine (no GUI needed).
-Run:  python test_yodyod_ca.py        (or: pytest test_yodyod_ca.py)
+Run:  python test_dropyod_ca.py        (or: pytest test_dropyod_ca.py)
 Synthetic back-lit drops of known contact angle are rasterised, blurred and made noisy, and the engine must return
 the input angle. Two kinds of drops: spherical caps (no gravity) and gravity-flattened Young-Laplace drops, which
 is what real drops look like; on the latter only the Young-Laplace fit stays right at high angles.
@@ -11,7 +11,7 @@ import tempfile
 import cv2
 import numpy as np
 
-import yodyod_ca as ca
+import dropyod_ca as ca
 
 
 def test_young_laplace_on_flattened_drops():

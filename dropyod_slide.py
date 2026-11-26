@@ -1,11 +1,11 @@
 """
-yodyod_slide.py — sliding angle of a tilting-stage video, for YodYod (window; the engine is yodyod_sa.py)
+dropyod_slide.py — sliding angle of a tilting-stage video, for DropYod (window; the engine is dropyod_sa.py)
 
 Open a video of a drop on a tilting stage (side view, back light). The window measures the tilt of every frame,
 finds the moment the drop goes (brightness jump, and optionally the contact line), and reports the sliding angle.
 A frame viewer shows the stage line and the contact points. Results are saved as CSV and the plot as PNG.
 
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as YodYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
 """
 import math
 import os
@@ -19,8 +19,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageTk
 
-import yodyod_ca as cca
-import yodyod_sa as sa
+import dropyod_ca as cca
+import dropyod_sa as sa
 
 TRACK_METHODS = ("Polynomial", "Parabola", "Conic L/R", "Robust")
 
@@ -28,7 +28,7 @@ TRACK_METHODS = ("Polynomial", "Parabola", "Conic L/R", "Robust")
 class SlidingAngleWindow(tk.Toplevel):
     def __init__(self, master, app=None, theme=None, path=None):
         super().__init__(master)
-        self.title("YodYod — Sliding angle (tilting stage)")
+        self.title("DropYod — Sliding angle (tilting stage)")
         self.geometry("1500x930")
         self.app = app
         self.theme = theme or {}
@@ -235,7 +235,8 @@ class SlidingAngleWindow(tk.Toplevel):
         if self.res is None:
             return
         c = self.res.get("contact")
-        fr = c["onset"]["rear"] if c and c["onset"]["rear"] is not None else self.res.get("slide_frame")
+        on = c["onset"] if c else {}
+        fr = next((on[k] for k in ("rolloff", "rear") if on.get(k) is not None), self.res.get("slide_frame"))
         if fr is not None:
             self.show_frame(max(0, fr - 1))
 
@@ -294,7 +295,7 @@ class SlidingAngleWindow(tk.Toplevel):
 
     def run(self):
         if not self.path or not os.path.exists(self.path):
-            messagebox.showinfo("YodYod", "Open a video first", parent=self); return
+            messagebox.showinfo("DropYod", "Open a video first", parent=self); return
         try:
             strip = self._num(self.v_strip, "strip")
             prm = dict(source=self.v_source.get(), strip=int(strip) if strip else None, side=self.v_side.get(),
@@ -304,9 +305,9 @@ class SlidingAngleWindow(tk.Toplevel):
                        angle_method=self.v_angle.get(), roi=self.roi, scale=self._num(self.v_scale, "scale"),
                        gamma=self._num(self.v_gamma, "γ"), rho=self._num(self.v_rho, "ρ") or 997.0)
         except ValueError as e:
-            messagebox.showerror("YodYod", "Check the settings: %s" % e, parent=self); return
+            messagebox.showerror("DropYod", "Check the settings: %s" % e, parent=self); return
         if prm["source"] == "Speed" and not prm["speed"]:
-            messagebox.showerror("YodYod", "Enter the speed of the stage (deg/s) and the time it starts", parent=self); return
+            messagebox.showerror("DropYod", "Enter the speed of the stage (deg/s) and the time it starts", parent=self); return
         self.stop_flag = False
         self.btn_run.config(state=tk.DISABLED); self.btn_stop.config(state=tk.NORMAL)
         self.log("analysing %s ..." % os.path.basename(self.path))
@@ -336,7 +337,7 @@ class SlidingAngleWindow(tk.Toplevel):
             now = time.perf_counter()
             if now - self._preview_t > 0.3:
                 self._preview_t = now
-                from yodyod_video import draw_result
+                from dropyod_video import draw_result
                 self.q.put(("preview", draw_result(g, r)))
         try:
             res = sa.analyse(path, progress=lambda p: self.q.put(("progress", p)), stop=lambda: self.stop_flag,
@@ -362,7 +363,7 @@ class SlidingAngleWindow(tk.Toplevel):
                     self.btn_run.config(state=tk.NORMAL); self.btn_stop.config(state=tk.DISABLED)
                     self.prog["value"] = 0
                     self.log("error: " + m[1])
-                    messagebox.showerror("YodYod", m[1], parent=self)
+                    messagebox.showerror("DropYod", m[1], parent=self)
         except queue.Empty:
             pass
         if self.winfo_exists():
@@ -418,9 +419,13 @@ class SlidingAngleWindow(tk.Toplevel):
         if r.get("slide_frame") is not None:
             ax.axvline(r["t_S"], color="#D50000", lw=1)
             ax.plot([r["t_S"]], [r["sa_bright"]], "o", color="#D50000", label="brightness: SA %.2f°" % r["sa_bright"])
+        if c and np.isfinite(c.get("sa_rolloff", np.nan)):
+            ax.axvline(c["t_rolloff"], color="#00A152", lw=1, ls="--")
+            ax.plot([c["t_rolloff"]], [c["sa_rolloff"]], "s", color="#00A152",
+                    label="contact line (ISO, both ≥ 1 mm): SA %.2f°" % c["sa_rolloff"])
         if c and np.isfinite(c.get("sa_rear", np.nan)):
-            ax.axvline(c["t_rear"], color="#00A152", lw=1, ls="--")
-            ax.plot([c["t_rear"]], [c["sa_rear"]], "s", color="#00A152", label="contact line: SA %.2f°" % c["sa_rear"])
+            ax.plot([c["t_rear"]], [c["sa_rear"]], "^", color="#9E9E9E", ms=5,
+                    label="both lines first move %.2f°" % c["sa_rear"])
         ax.set_ylabel("tilt θ_T / °")
         top = float(np.nanmax(r["theta"])) if np.isfinite(r["theta"]).any() else 1.0
         ax.set_ylim(-0.03 * top, 1.6 * top)          # room for the legend above the data
@@ -460,7 +465,7 @@ class SlidingAngleWindow(tk.Toplevel):
 
     def save_csv(self):
         if self.res is None:
-            messagebox.showinfo("YodYod", "No results yet", parent=self); return
+            messagebox.showinfo("DropYod", "No results yet", parent=self); return
         f = filedialog.asksaveasfilename(parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv")],
                                          initialfile="%s_sliding_angle.csv" % self._base())
         if f:
@@ -476,7 +481,7 @@ class SlidingAngleWindow(tk.Toplevel):
 
     def save_plot(self):
         if self._fig is None:
-            messagebox.showinfo("YodYod", "No plot yet", parent=self); return
+            messagebox.showinfo("DropYod", "No plot yet", parent=self); return
         f = filedialog.asksaveasfilename(parent=self, defaultextension=".png", filetypes=[("PNG", "*.png")],
                                          initialfile="%s_sliding_angle.png" % self._base())
         if f:

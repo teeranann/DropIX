@@ -1,7 +1,7 @@
-# YodYod — drop shape analysis software
+# DropYod — drop shape analysis software
 
 A desktop app (Python · Tkinter · OpenCV · SciPy) for **drop-shape analysis** from images
-and videos: contact angle, **sliding angle** and surface tension. YodYod (from Thai หยด ๆ, "drops") is the
+and videos: contact angle, **sliding angle** and surface tension. DropYod (English "drop" + Thai หยด, "drop"; named YodYod until 26 November 2026) is the
 successor of CASTA v2 (Contact Angle & Surface Tension Analyzer); everything CASTA v2 did is still here.
 
 - **Tilting stage → sliding angle** (new, Step 7): the tilt of every frame, the moment the drop goes, the sliding
@@ -21,9 +21,9 @@ successor of CASTA v2 (Contact Angle & Surface Tension Analyzer); everything CAS
     fraction of the drop time fitted → per-drop and per-video CSV → **γ–ln c isotherm, CMC,
     Γmax and A_min** (two straight lines with free slopes, points within 10 % of the CMC not fitted; Gibbs equation).
 
-## New in YodYod 1.0: sliding angle (25 November 2026)
+## New in DropYod 1.0: sliding angle (25 November 2026)
 Method of Nongnual, Kaewpirom & Damnong, *ACS Omega* 2022, 7, 13178 (MATLAB `slidingangle.m` v2.2), in Python, with
-these additions. Engine `yodyod_sa.py` (no GUI), window `yodyod_slide.py`, tests `test_yodyod_sa.py`.
+these additions. Engine `dropyod_sa.py` (no GUI), window `dropyod_slide.py`, tests `test_dropyod_sa.py`.
 
 1. **Tilt of every frame** (θ_T), from one of these sources:
    - **Picture**: the straight edge of the stage in a strip along the left (or right) side and the top of the picture,
@@ -42,13 +42,13 @@ these additions. Engine `yodyod_sa.py` (no GUI), window `yodyod_slide.py`, tests
      with the rules of v2.2. The last peak is taken. Every peak is listed and another one can be chosen.
    - **Contact line** (new, optional; crop the drop):
      - Every frame is turned back by its tilt about the pivot of the stage (the pivot is found from the stage lines).
-     - The contact points are then found with `yodyod_ca`. The drop slides when the rear (uphill) contact point moves
+     - The contact points are then found with `dropyod_ca`. The drop slides when the rear (uphill) contact point moves
        downhill.
      - The advancing (front) and receding (rear) angles come from the 3 frames before that (Young–Laplace L/R).
      - The Furmidge balance m g sin SA = k γ w (cos θR − cos θA) gives k as a check (scale, γ and ρ needed).
 3. **SA** = v t_S + c, as in the paper. The tilt measured in that frame is shown next to it.
 
-Accuracy (`test_yodyod_sa.py`):
+Accuracy (`test_dropyod_sa.py`):
 - **Stage line**: within 0.011° from 0° to 90°.
 - **Synthetic sliding drop** (true SA 30.0°, 0.16°/frame):
   - Contact line: 30.25° (the frame before: 30.09°).
@@ -70,7 +70,7 @@ When to use which:
 - Save / load a batch session (JSON).
 - Isotherm window warns about the mistakes seen in two years of student reports: wrong scale (surface tension at the CMC outside
   30-46 mN/m), slope steeper than the Gibbs bound, concentrations in the wrong order, too few points below the CMC.
-- `test_yodyod_pd.py`: regression tests on synthetic drops (the fit must return the input surface tension within 1.5 %).
+- `test_dropyod_pd.py`: regression tests on synthetic drops (the fit must return the input surface tension within 1.5 %).
 
 ## New: contact angle (18 November 2026)
 - **⚡ Auto: baseline + edge + angle** (Step 6): one click on the frame shown (crop optional). The baseline is the
@@ -87,7 +87,7 @@ When to use which:
   a 130° drop ~76°). Now a quadratic in a local frame along the edge at each contact point (above 90° too).
 - Drop edge: sub-pixel along rows and columns (steep and flat drops), bright reflection inside filled, needle cut,
   dirt / ledges touching the foot cut at the valley or where the edge turns flat.
-- Engine `yodyod_ca.py` (no GUI), window `yodyod_video.py`, tests `test_yodyod_ca.py`.
+- Engine `dropyod_ca.py` (no GUI), window `dropyod_video.py`, tests `test_dropyod_ca.py`.
 
 ### Every fit (18 November 2026, later)
 Nine fits, the Krüss DSA4 names in brackets. The line under *Fit* says what the chosen one does.
@@ -107,7 +107,7 @@ Nine fits, the Krüss DSA4 names in brackets. The line under *Fit* says what the
 - **⚖ Compare all fits** (Step 6): every fit on the drop shown (or on the edge points edited with ✏ / 🧹) in one
   table, with the recommended value: Young–Laplace, or Young–Laplace L/R when left and right differ by more than 2°.
   Fits more than 2° from it are named. *Use the selected fit* draws that fit; *Copy table* for Excel.
-- Accuracy (`test_yodyod_ca.py`, synthetic gravity-flattened drops 10–150°, Bo 0.5 and 1.5): Young–Laplace and
+- Accuracy (`test_dropyod_ca.py`, synthetic gravity-flattened drops 10–150°, Bo 0.5 and 1.5): Young–Laplace and
   Young–Laplace L/R within 0.1°. Asymmetric drops (left 30–95°, right 45–120°): Young–Laplace L/R within 0.7°,
   the symmetric fits off by 5–25°. Error of the other fits at 130°: Parabola −1 to −2.4°, Polynomial −3 to −5°,
   Conic L/R −4 to −7°, Ellipse −6 to −10°, Circle −16 to −28°.
@@ -128,7 +128,7 @@ Nine fits, the Krüss DSA4 names in brackets. The line under *Fit* says what the
 
 ```
 pip install -r requirements.txt
-python yodyod.py
+python dropyod.py
 ```
 `ffmpeg` on the PATH makes the batch drop detection 3–4× faster for 4K video (optional).
 
@@ -140,22 +140,22 @@ python yodyod.py
 5. *Append to CSV* for a running table, or *Batch videos → isotherm / CMC* for a whole series.
 
 ## Files
-- `yodyod.py` — GUI (main window: Steps 1–7)
-- `yodyod_sa.py` — sliding-angle engine (tilt of every frame, brightness jump, contact line, Furmidge)
-- `yodyod_slide.py` — window: sliding angle of a tilting-stage video (frame viewer, plots, CSV)
-- `test_yodyod_sa.py` — sliding-angle tests (synthetic tilting videos; the paper's sample video if present)
-- `yodyod_pd.py` — pendant-drop engine (contour, Bashforth–Adams integration, least-squares fit, video drop detection, two-line CMC)
-- `yodyod_batch.py` — batch window (drop viewer, drop-age plot, sessions, isotherm and warnings)
-- `yodyod_ca.py` — sessile-drop engine (baseline, drop edge, Young–Laplace and other fits, every frame of a video)
-- `yodyod_video.py` — window: contact angle of every frame (table, plot, CSV)
-- `test_yodyod_pd.py`, `test_yodyod_ca.py` — regression tests (`python test_yodyod_pd.py`, `python test_yodyod_ca.py`)
+- `dropyod.py` — GUI (main window: Steps 1–7)
+- `dropyod_sa.py` — sliding-angle engine (tilt of every frame, brightness jump, contact line, Furmidge)
+- `dropyod_slide.py` — window: sliding angle of a tilting-stage video (frame viewer, plots, CSV)
+- `test_dropyod_sa.py` — sliding-angle tests (synthetic tilting videos; the paper's sample video if present)
+- `dropyod_pd.py` — pendant-drop engine (contour, Bashforth–Adams integration, least-squares fit, video drop detection, two-line CMC)
+- `dropyod_batch.py` — batch window (drop viewer, drop-age plot, sessions, isotherm and warnings)
+- `dropyod_ca.py` — sessile-drop engine (baseline, drop edge, Young–Laplace and other fits, every frame of a video)
+- `dropyod_video.py` — window: contact angle of every frame (table, plot, CSV)
+- `test_dropyod_pd.py`, `test_dropyod_ca.py` — regression tests (`python test_dropyod_pd.py`, `python test_dropyod_ca.py`)
 - `requirements.txt`
 
 ## License
 
 This is **noncommercial open software** (not OSI "open source" — commercial use is reserved):
 
-- **Software** (YodYod): **PolyForm Noncommercial 1.0.0** — see [`LICENSE`](LICENSE)
+- **Software** (DropYod): **PolyForm Noncommercial 1.0.0** — see [`LICENSE`](LICENSE)
 - **Documentation, images, sample data:** **CC BY‑NC 4.0**
 
 You may **use, study, modify, and share** for **noncommercial** purposes
@@ -166,7 +166,7 @@ Teeranan Nongnual <teeranan.no@buu.ac.th>.
 
 ## Citation
 
-If you use YodYod in academic work, please cite it — see [`CITATION.cff`](CITATION.cff).
+If you use DropYod in academic work, please cite it — see [`CITATION.cff`](CITATION.cff).
 
 ## Author
 

@@ -1,5 +1,5 @@
 """
-yodyod_pd.py — pendant-drop engine for YodYod
+dropyod_pd.py — pendant-drop engine for DropYod
 ===============================================
 Full axisymmetric Young–Laplace (Bashforth–Adams) fitting of a pendant-drop image, automatic
 scale from the needle width, drop-cycle detection in a video and batch processing.
@@ -8,7 +8,7 @@ Image convention: grayscale uint8, dark drop + dark needle on a bright backgroun
 entering from the top of the image (crop the frame so that the needle and the whole drop are
 inside and nothing else dark touches them).
 
-Public API (used by yodyod.py)
+Public API (used by dropyod.py)
   needle_scale(gray, od_mm)                  -> dict(px_per_mm, xl, xr, rows)
   analyse_image(gray, od_mm, drho, px_per_mm=None) -> (res, prof)
   overlay_points(prof, res)                  -> dict(edges=[(x,y)...], fit=[(x,y)...], de=(...), ds=(...))
@@ -17,7 +17,7 @@ Public API (used by yodyod.py)
   batch_video(path, od_mm, drho, frac, max_cycles, crop, progress, label, conc) -> list of per-drop dicts
   two_line_cmc(conc, gamma, split=None)      -> dict(cmc, slope, intercept, slope2, intercept2, plateau, Gmax, Amin, ...)
                                                 two lines with free slopes; points within 10 % of the CMC not fitted
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as YodYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
 """
 from __future__ import annotations
 import math

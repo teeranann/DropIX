@@ -1,9 +1,9 @@
 """
-yodyod_batch.py — Batch pendant-drop window for YodYod
+dropyod_batch.py — Batch pendant-drop window for DropYod
 Select several videos, give each a concentration, detect every drop, fit the frame at a chosen
 fraction of the drop time with the full Young–Laplace profile, export CSV and plot the isotherm
 (gamma versus ln c) with the two-line CMC and the Gibbs surface excess.
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as YodYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
 """
 import os, re, csv, json, threading, queue, time
 import tkinter as tk
@@ -12,7 +12,7 @@ from tkinter import ttk, filedialog, messagebox
 import numpy as np
 import cv2
 from PIL import Image, ImageTk
-import yodyod_pd as cpd
+import dropyod_pd as cpd
 
 CONC_RE = re.compile(r"(\d+(?:\.\d+)?)\s*m?M", re.I)
 
@@ -32,7 +32,7 @@ class BatchWindow(tk.Toplevel):
 
     def __init__(self, master, app=None, theme=None):
         super().__init__(master)
-        self.title("YodYod — Batch pendant drop (full Young–Laplace fit)")
+        self.title("DropYod — Batch pendant drop (full Young–Laplace fit)")
         self.geometry("1380x800")
         self.app = app
         self.theme = theme or {}
@@ -130,7 +130,7 @@ class BatchWindow(tk.Toplevel):
         try:
             c = float(self.v_conc.get())
         except ValueError:
-            messagebox.showerror("YodYod", "Enter a concentration in mM", parent=self); return
+            messagebox.showerror("DropYod", "Enter a concentration in mM", parent=self); return
         for iid in self.tree.selection():
             for f in self.files:
                 if f["path"] == iid:
@@ -151,11 +151,11 @@ class BatchWindow(tk.Toplevel):
 
     def run(self):
         if not self.files:
-            messagebox.showinfo("YodYod", "Add at least one video", parent=self); return
+            messagebox.showinfo("DropYod", "Add at least one video", parent=self); return
         try:
             prm = self._params()
         except ValueError as e:
-            messagebox.showerror("YodYod", "Bad parameter: %s" % e, parent=self); return
+            messagebox.showerror("DropYod", "Bad parameter: %s" % e, parent=self); return
         self.records = [r for r in self.records if r["video"] not in [f["path"] for f in self.files]]
         self.stop_flag = False
         self.btn_run.config(state=tk.DISABLED); self.btn_stop.config(state=tk.NORMAL)
@@ -212,8 +212,8 @@ class BatchWindow(tk.Toplevel):
 
     def save_drops(self):
         if not self.records:
-            messagebox.showinfo("YodYod", "No results yet", parent=self); return
-        f = filedialog.asksaveasfilename(parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv")], initialfile="yodyod_drops.csv")
+            messagebox.showinfo("DropYod", "No results yet", parent=self); return
+        f = filedialog.asksaveasfilename(parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv")], initialfile="dropyod_drops.csv")
         if not f:
             return
         keys = ["label", "conc_mM", "cycle_i", "n_cycles", "t", "t0", "t1", "cycle_s", "frac", "age_s", "gamma_fit", "gamma_A_exact",
@@ -225,8 +225,8 @@ class BatchWindow(tk.Toplevel):
     def save_summary(self):
         rows = self._summary_rows()
         if not rows:
-            messagebox.showinfo("YodYod", "No results yet", parent=self); return
-        f = filedialog.asksaveasfilename(parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv")], initialfile="yodyod_summary.csv")
+            messagebox.showinfo("DropYod", "No results yet", parent=self); return
+        f = filedialog.asksaveasfilename(parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv")], initialfile="dropyod_summary.csv")
         if not f:
             return
         with open(f, "w", newline="", encoding="utf8") as fh:
@@ -254,7 +254,7 @@ class BatchWindow(tk.Toplevel):
         path = self._selected_path()
         recs = [r for r in self.records if r["video"] == path]
         if not path or not recs:
-            messagebox.showinfo("YodYod", "Select a video that has results", parent=self); return
+            messagebox.showinfo("DropYod", "Select a video that has results", parent=self); return
         rms = float(self.v_rms.get()); good = [r for r in recs if r["rms_px"] <= rms]
         km = cpd.keep_mask([r["gamma_fit"] for r in good], 3.0 if self.v_mad.get() else None)
         kept_ids = set(id(r) for r, k in zip(good, km) if k)
@@ -298,14 +298,14 @@ class BatchWindow(tk.Toplevel):
     def plot_age(self):
         """Surface tension of every kept drop against its age: shows whether the drops are slow enough."""
         if not self.records:
-            messagebox.showinfo("YodYod", "No results yet", parent=self); return
+            messagebox.showinfo("DropYod", "No results yet", parent=self); return
         try:
             import matplotlib
             matplotlib.use("TkAgg")
             from matplotlib.figure import Figure
             from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
         except Exception as e:
-            messagebox.showinfo("YodYod", "matplotlib not available (%s)" % e, parent=self); return
+            messagebox.showinfo("DropYod", "matplotlib not available (%s)" % e, parent=self); return
         rms = float(self.v_rms.get()); sel = set(self.tree.selection())
         win = tk.Toplevel(self); win.title("Surface tension versus drop age")
         fig = Figure(figsize=(6.4, 4.6), dpi=100); ax = fig.add_subplot(111)
@@ -324,9 +324,9 @@ class BatchWindow(tk.Toplevel):
         c = FigureCanvasTkAgg(fig, master=win); c.draw(); c.get_tk_widget().pack(fill=tk.BOTH, expand=True); NavigationToolbar2Tk(c, win).update()
 
     def save_session(self):
-        f = filedialog.asksaveasfilename(parent=self, defaultextension=".json", filetypes=[("YodYod batch session", "*.json")], initialfile="yodyod_batch_session.json")
+        f = filedialog.asksaveasfilename(parent=self, defaultextension=".json", filetypes=[("DropYod batch session", "*.json")], initialfile="dropyod_batch_session.json")
         if not f: return
-        data = dict(yodyod_batch_session=1, params={k: v.get() for k, v in (("od", self.v_od), ("drho", self.v_drho), ("frac", self.v_frac), ("max", self.v_max),
+        data = dict(dropyod_batch_session=1, params={k: v.get() for k, v in (("od", self.v_od), ("drho", self.v_drho), ("frac", self.v_frac), ("max", self.v_max),
                     ("rms", self.v_rms), ("T", self.v_T), ("n", self.v_n))}, mad=bool(self.v_mad.get()),
                     files=[dict(path=x["path"], conc=None if np.isnan(x["conc"]) else x["conc"]) for x in self.files], records=self.records)
         with open(f, "w", encoding="utf8") as fh:
@@ -334,12 +334,12 @@ class BatchWindow(tk.Toplevel):
         self.log("session saved: " + f)
 
     def load_session(self):
-        f = filedialog.askopenfilename(parent=self, filetypes=[("YodYod batch session", "*.json")])
+        f = filedialog.askopenfilename(parent=self, filetypes=[("DropYod batch session", "*.json")])
         if not f: return
         try:
-            data = json.load(open(f, encoding="utf8")); assert data.get("yodyod_batch_session")
+            data = json.load(open(f, encoding="utf8")); assert data.get("dropyod_batch_session") or data.get("yodyod_batch_session")
         except Exception as e:
-            messagebox.showerror("YodYod", "Not a YodYod batch session: %s" % e, parent=self); return
+            messagebox.showerror("DropYod", "Not a DropYod batch session: %s" % e, parent=self); return
         for k, v in (("od", self.v_od), ("drho", self.v_drho), ("frac", self.v_frac), ("max", self.v_max), ("rms", self.v_rms), ("T", self.v_T), ("n", self.v_n)):
             if k in data.get("params", {}): v.set(data["params"][k])
         self.v_mad.set(bool(data.get("mad", True)))
@@ -357,25 +357,25 @@ class BatchWindow(tk.Toplevel):
     def plot_isotherm(self):
         rows = [r for r in self._summary_rows() if np.isfinite(r["conc_mM"]) and r["conc_mM"] > 0]
         if len(rows) < 5:
-            messagebox.showinfo("YodYod", "Need at least 5 concentrations with results", parent=self); return
+            messagebox.showinfo("DropYod", "Need at least 5 concentrations with results", parent=self); return
         c = np.array([r["conc_mM"] for r in rows]); g = np.array([r["gamma"] for r in rows]); sd = np.array([r["sd"] for r in rows])
         try:
             fit = cpd.two_line_cmc(c, g, None, float(self.v_T.get()), int(self.v_n.get()))
         except Exception as e:
-            messagebox.showerror("YodYod", str(e), parent=self); return
+            messagebox.showerror("DropYod", str(e), parent=self); return
         txt = "CMC = %.2f mM   dγ/dln c = %.1f ± %.1f mN/m   Γmax = %.2f µmol/m²   A = %.2f nm²   γ_CMC = %.1f   slope above CMC = %+.1f" % (
             fit["cmc"], fit["slope"], fit["slope_sd"], fit["Gmax"], fit["Amin"], fit["plateau"], fit["slope2"])
         self.lbl_cmc.config(text=txt); self.log(txt)
         warns = cpd.isotherm_warnings(c, g, fit)
         for w in warns: self.log("WARNING: " + w)
-        if warns: messagebox.showwarning("YodYod — check the data", "\n\n".join(warns), parent=self)
+        if warns: messagebox.showwarning("DropYod — check the data", "\n\n".join(warns), parent=self)
         try:
             import matplotlib
             matplotlib.use("TkAgg")
             from matplotlib.figure import Figure
             from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
         except Exception as e:
-            messagebox.showinfo("YodYod", "matplotlib not available (%s); numbers are in the log" % e, parent=self); return
+            messagebox.showinfo("DropYod", "matplotlib not available (%s); numbers are in the log" % e, parent=self); return
         win = tk.Toplevel(self); win.title("Surface-tension isotherm")
         fig = Figure(figsize=(6, 4.5), dpi=100, constrained_layout=True); ax = fig.add_subplot(111)
         ax.errorbar(c, g, yerr=sd, fmt="o", ms=7, mfc="#2b6ca3", mec="white", mew=0.8, ecolor="#2b6ca3", capsize=3)

@@ -1,10 +1,10 @@
 """Regression tests for the pendant-drop engine (no GUI needed).
-Run:  python test_yodyod_pd.py        (or: pytest test_yodyod_pd.py)
+Run:  python test_dropyod_pd.py        (or: pytest test_dropyod_pd.py)
 A synthetic drop of known surface tension is rasterised, blurred and made noisy, and the engine must
 return the input value; the isotherm tools are checked on a synthetic isotherm.
 """
 import numpy as np
-import yodyod_pd as cpd
+import dropyod_pd as cpd
 
 
 def test_full_fit_recovers_surface_tension():

@@ -1,10 +1,10 @@
 """
-yodyod_video.py — contact angle of every frame of a video, for YodYod
+dropyod_video.py — contact angle of every frame of a video, for DropYod
 
-The baseline, the drop edge and the angle are found automatically in each frame (yodyod_ca). The crop, turn and
+The baseline, the drop edge and the angle are found automatically in each frame (dropyod_ca). The crop, turn and
 brightness / contrast of the main window are applied to every frame, so set those once on one frame. Results: a table,
 a plot of the angle against time and a CSV file.
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as YodYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
 """
 import csv
 import math
@@ -20,7 +20,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageTk
 
-import yodyod_ca as cca
+import dropyod_ca as cca
 
 BASE_AUTO_ONCE = "Auto: found once for the whole video (sample does not move)"
 BASE_AUTO_EACH = "Auto: found again in every frame"
@@ -59,7 +59,7 @@ class VideoCAWindow(tk.Toplevel):
 
     def __init__(self, master, app=None, theme=None, path=None):
         super().__init__(master)
-        self.title("YodYod — Contact angle of every frame (automatic)")
+        self.title("DropYod — Contact angle of every frame (automatic)")
         self.geometry("1500x900")
         self.app = app
         self.theme = theme or {}
@@ -208,13 +208,13 @@ class VideoCAWindow(tk.Toplevel):
 
     def run(self):
         if not self.path or not os.path.exists(self.path):
-            messagebox.showinfo("YodYod", "Open a video first", parent=self); return
+            messagebox.showinfo("DropYod", "Open a video first", parent=self); return
         try:
             prm = self._params()
         except ValueError as e:
-            messagebox.showerror("YodYod", "Check the settings: %s" % e, parent=self); return
+            messagebox.showerror("DropYod", "Check the settings: %s" % e, parent=self); return
         if prm["baseline"] is None and self.v_base.get() == BASE_MAIN:
-            messagebox.showerror("YodYod", "Set B1, B2 and press Apply Baseline in the main window first", parent=self); return
+            messagebox.showerror("DropYod", "Set B1, B2 and press Apply Baseline in the main window first", parent=self); return
         self.records = []
         self.tree.delete(*self.tree.get_children())
         self.stop_flag = False
@@ -262,7 +262,7 @@ class VideoCAWindow(tk.Toplevel):
                 elif m[0] == "error":
                     self.btn_run.config(state=tk.NORMAL); self.btn_stop.config(state=tk.DISABLED)
                     self.log("error: " + m[1])
-                    messagebox.showerror("YodYod", m[1], parent=self)
+                    messagebox.showerror("DropYod", m[1], parent=self)
         except queue.Empty:
             pass
         if self.winfo_exists():
@@ -348,7 +348,7 @@ class VideoCAWindow(tk.Toplevel):
 
     def save_csv(self):
         if not self.records:
-            messagebox.showinfo("YodYod", "No results yet", parent=self); return
+            messagebox.showinfo("DropYod", "No results yet", parent=self); return
         base = os.path.splitext(os.path.basename(self.path or "video"))[0]
         f = filedialog.asksaveasfilename(parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv")],
                                          initialfile="%s_contact_angle_%s.csv" % (base, self.prm["method"]))
@@ -362,7 +362,7 @@ class VideoCAWindow(tk.Toplevel):
         b = self.info.get("baseline")
         with open(f, "w", newline="", encoding="utf-8-sig") as fh:
             w = csv.writer(fh)
-            w.writerow(["# YodYod video contact angle", os.path.basename(self.path or ""), "method " + self.prm["method"],
+            w.writerow(["# DropYod video contact angle", os.path.basename(self.path or ""), "method " + self.prm["method"],
                         "baseline " + ("y_mid %.2f px, tilt %.3f deg" % (b[0], math.degrees(math.atan(b[1]))) if b else "auto per frame"),
                         "scale %s px/mm" % (s if s else "-")])
             w.writerow(["frame", "t_s", "ok", "theta_left_deg", "theta_right_deg", "theta_mean_deg", "base_px", "height_px",
@@ -391,7 +391,7 @@ class VideoCAWindow(tk.Toplevel):
 
     def save_plot(self):
         if self._fig is None:
-            messagebox.showinfo("YodYod", "No plot yet", parent=self); return
+            messagebox.showinfo("DropYod", "No plot yet", parent=self); return
         base = os.path.splitext(os.path.basename(self.path or "video"))[0]
         f = filedialog.asksaveasfilename(parent=self, defaultextension=".png", filetypes=[("PNG", "*.png")],
                                          initialfile="%s_contact_angle.png" % base)
@@ -419,11 +419,11 @@ class VideoCAWindow(tk.Toplevel):
 
 
 class CompareFitsWindow(tk.Toplevel):
-    """Every fit on the same drop, side by side, with the recommended value (yodyod_ca.compare_methods)."""
+    """Every fit on the same drop, side by side, with the recommended value (dropyod_ca.compare_methods)."""
 
     def __init__(self, master, rows, summary, on_use=None, title="Compare all fits"):
         super().__init__(master)
-        self.title("YodYod - " + title)
+        self.title("DropYod - " + title)
         self.geometry("1100x480")
         self.rows, self.summary, self.on_use = rows, summary, on_use
         top = ttk.Frame(self, padding=8)

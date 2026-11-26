@@ -1,5 +1,5 @@
 """
-yodyod_ca.py — sessile-drop contact angle engine for YodYod (no GUI: numpy + OpenCV)
+dropyod_ca.py — sessile-drop contact angle engine for DropYod (no GUI: numpy + OpenCV)
 
 The drop is dark on a bright background (back light) and stands on the sample surface (dark, at the bottom of the
 picture). Everything is found automatically, so a whole video can be measured frame by frame:
@@ -25,10 +25,10 @@ picture). Everything is found automatically, so a whole video can be measured fr
      Circle    spherical cap (least-squares circle) through all edge points
      Height-width  spherical cap from height h and base width w: theta = 2 atan(2h / w)
 
-Why not y(x) through the top edge (CASTA v1, the program before YodYod, Parabola/Robust): a polynomial y(x) cannot turn vertical, so above
+Why not y(x) through the top edge (CASTA v1, the program before DropYod, Parabola/Robust): a polynomial y(x) cannot turn vertical, so above
 ~40 degrees it reads too low (90 degrees came out as 65) and above 90 degrees the side under the bulge is not seen.
 
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as YodYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
 """
 import math
 import time
@@ -696,7 +696,7 @@ def fit_young_laplace(pts, base_y, x_axis=None, init=None, init_only=False):
     Parameters: apex (xa, ya), apex radius b (px), Bond number Bo = drho g b^2 / gamma. The distance of every edge
     point to the profile is minimised (soft-L1, so a few wrong points do not pull). The contact angle is the profile
     angle where it reaches the baseline. Gravity flattens a drop, so this is the only method here that stays right for
-    large drops and high angles (the local and conic fits read low there: see test_yodyod_ca.py)."""
+    large drops and high angles (the local and conic fits read low there: see test_dropyod_ca.py)."""
     from scipy.optimize import least_squares
     from scipy.spatial import cKDTree
     pts = np.asarray(pts, dtype=np.float64)
@@ -926,7 +926,9 @@ def measure(img, baseline=None, method="Parabola", x_hint=None, thr=None, roi=No
     Returns a dict: ok, message, left, right, mean (degrees, through the liquid), contact_left / contact_right (x, y in
     the picture), tan_left / tan_right (unit vectors in the picture, from the contact point into the air along the drop
     surface), edge (edge points in the picture), curves (fitted curves in the picture), baseline, width_px, height_px,
-    volume_px3, rms_left / rms_right (px), thr, x_center."""
+    volume_px3, rms_left / rms_right (px), thr, x_center, foot_left / foot_right (x, y in the picture: the contact
+    points from the outline alone, its lowest rows extended in a straight line to the baseline; also when the fit
+    fails)."""
     gray = to_gray(img)
     ox = oy = 0
     if roi is not None:
@@ -944,7 +946,7 @@ def measure(img, baseline=None, method="Parabola", x_hint=None, thr=None, roi=No
                baseline=None, contact_left=None, contact_right=None, tan_left=None, tan_right=None,
                edge=np.zeros((0, 2)), curves=[], width_px=float("nan"), height_px=float("nan"),
                volume_px3=float("nan"), rms_left=float("nan"), rms_right=float("nan"), thr=float("nan"),
-               x_center=float("nan"), area_px=0)
+               x_center=float("nan"), area_px=0, foot_left=None, foot_right=None)
     if gray is None or gray.size == 0:
         res["message"] = "Empty picture"
         return res
@@ -970,6 +972,14 @@ def measure(img, baseline=None, method="Parabola", x_hint=None, thr=None, roi=No
         res["message"] = tr["message"]
         return res
     res["area_px"] = int(tr["area"])
+    ys_r, xl_r, xr_r = tr["rows"]
+    for key, xs_ in (("foot_left", xl_r), ("foot_right", xr_r)):
+        k = np.flatnonzero(np.isfinite(xs_))[:8]             # the lowest rows (rows go from the bottom up)
+        if len(k) >= 3:
+            a, b = np.polyfit(ys_r[k], xs_[k], 1)
+            x0 = xs_[k[0]]
+            x = float(np.clip(a * fr.py + b, x0 - 15.0, x0 + 15.0))
+            res[key] = tuple(shift(fr.to_image([[x, fr.py]]))[0])
     fa = fit_angles(tr["pts"], tr["side"], fr.py, method, rows=tr["rows"], x_axis=tr["x_axis"])
     res["edge"] = shift(fr.to_image(tr["pts"]))
     for k in ("left", "right", "width_px", "height_px", "rms_left", "rms_right", "message", "ok"):
