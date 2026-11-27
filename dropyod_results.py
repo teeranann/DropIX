@@ -17,13 +17,14 @@ import customtkinter as ctk
 
 import dropyod_theme as th
 
-KINDS = {                       # kind: (title, colour of the number, tint of the card) — the Likit mode tints
-    "CA": ("Contact angle", th.MODES["CA"]["ink"], th.MODES["CA"]["tint"]),
-    "ST": ("Surface tension", th.MODES["ST"]["ink"], th.MODES["ST"]["tint"]),
-    "SA": ("Sliding angle", th.MODES["SA"]["ink"], th.MODES["SA"]["tint"]),
-    "SA_none": ("Sliding angle", th.BURGUNDY, "#FBEAEA"),
-    "none": ("No result yet", th.INK_SOFT, th.PARCHMENT),
+KINDS = {                       # kind: (title, colour of the card, text on it) — each method in its own bright colour
+    "CA": ("Contact angle", th.MODES["CA"]["tile"], th.WHITE),
+    "ST": ("Surface tension", th.MODES["ST"]["tile"], th.WHITE),
+    "SA": ("Sliding angle", th.MODES["SA"]["tile"], th.WHITE),
+    "SA_none": ("Sliding angle", "#EF4444", th.WHITE),
+    "none": ("No result yet", th.WHITE, th.INK_SOFT),
 }
+TABLE_INK = {"CA": th.MODES["CA"]["ink"], "ST": th.MODES["ST"]["ink"], "SA": th.MODES["SA"]["ink"], "SA_none": "#B91C1C"}
 SESSION_COLS = (("n", "#", 26), ("kind", "", 34), ("value", "Result", 150), ("video", "Video", 160))
 # (how, frame and time are in the copied / saved table)
 N_TILES = 4
@@ -45,31 +46,31 @@ class ResultsPanel(ctk.CTkFrame):
         self.rows = []                  # every result of the session: dict with the keys of SESSION_COLS + "data"
         self.current = None
 
-        th.label(body, "Results", 17, "bold").pack(anchor="w", padx=4, pady=(0, 6))
+        th.label(body, "Results", th.SZ["title"], "bold").pack(anchor="w", padx=4, pady=(0, 6))
         self.card = th.card(body, KINDS["none"][2], radius=18, border=False)
         self.card.pack(fill=tk.X)
-        self.lbl_kind = th.LLabel(self.card, text="", font=th.F(11), anchor="w")
+        self.lbl_kind = th.LLabel(self.card, text="", font=th.F(th.SZ["body"], "bold"), anchor="w")
         self.lbl_kind.pack(fill=tk.X, padx=16, pady=(12, 0))
-        self.lbl_big = th.LLabel(self.card, text="", font=th.F(34, "bold"), anchor="w")
+        self.lbl_big = th.LLabel(self.card, text="", font=th.F(th.SZ["number"] + 6, "bold"), anchor="w")
         self.lbl_big.pack(fill=tk.X, padx=16)
-        self.lbl_sub = th.LLabel(self.card, text="", font=th.F(11), anchor="w", justify="left", wraplength=250)
+        self.lbl_sub = th.LLabel(self.card, text="", font=th.F(th.SZ["body"]), anchor="w", justify="left", wraplength=250)
         self.lbl_sub.pack(fill=tk.X, padx=16, pady=(0, 10))
         self.tiles_box = tk.Frame(self.card)
         self.tiles = []
         for k in range(N_TILES):
             t = ctk.CTkFrame(self.tiles_box, fg_color=th.WHITE, corner_radius=12)
-            v = th.LLabel(t, text="", font=th.F(14, "bold"), anchor="w", text_color=th.INK)
+            v = th.LLabel(t, text="", font=th.F(th.SZ["body"] + 2, "bold"), anchor="w", text_color=th.INK)
             v.pack(fill=tk.X, padx=10, pady=(6, 0))
-            n = th.LLabel(t, text="", font=th.F(10), anchor="w", text_color=th.INK_SOFT)
+            n = th.LLabel(t, text="", font=th.F(th.SZ["small"]), anchor="w", text_color=th.INK_SOFT)
             n.pack(fill=tk.X, padx=10, pady=(0, 6))
             t.grid(row=k // 2, column=k % 2, sticky="ew", padx=(0 if k % 2 == 0 else 6, 0), pady=(0, 6))
             self.tiles.append((t, v, n))
         self.tiles_box.grid_columnconfigure(0, weight=1, uniform="t")
         self.tiles_box.grid_columnconfigure(1, weight=1, uniform="t")
-        self.lbl_more = th.LLabel(self.card, text="", font=th.F(10), anchor="w", justify="left", text_color=th.INK_SOFT,
+        self.lbl_more = th.LLabel(self.card, text="", font=th.F(th.SZ["small"]), anchor="w", justify="left", text_color=th.INK_SOFT,
                                   wraplength=250)
-        self.lbl_warn = th.LLabel(body, text="", font=th.F(10), anchor="w", justify="left", fg_color="#FAEEDA",
-                                  text_color="#633806", corner_radius=12, wraplength=255)
+        self.lbl_warn = th.LLabel(body, text="", font=th.F(th.SZ["small"]), anchor="w", justify="left", fg_color="#FEF3C7",
+                                  text_color="#92400E", corner_radius=12, wraplength=255)
 
         self.actions = tk.Frame(body, bg=th.CREAM)
         self.actions.pack(fill=tk.X, pady=(8, 0))
@@ -87,8 +88,8 @@ class ResultsPanel(ctk.CTkFrame):
         sess = th.card(body, th.WHITE, radius=18)
         sess.pack(fill=tk.BOTH, expand=True, pady=(12, 0))
         sh = tk.Frame(sess, bg=th.WHITE); sh.pack(fill=tk.X, padx=14, pady=(10, 4))
-        th.label(sh, "This session", 13, "bold").pack(side=tk.LEFT)
-        self.lbl_count = th.LLabel(sh, text="", font=th.F(10), text_color=th.INK_SOFT)
+        th.label(sh, "This session", th.SZ["title"], "bold").pack(side=tk.LEFT)
+        self.lbl_count = th.LLabel(sh, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT)
         self.lbl_count.pack(side=tk.LEFT, padx=8)
         box = tk.Frame(sess, bg=th.WHITE); box.pack(fill=tk.BOTH, expand=True, padx=12)
         self.tv = ttk.Treeview(box, columns=[c[0] for c in SESSION_COLS], show="headings", height=9)
@@ -97,7 +98,7 @@ class ResultsPanel(ctk.CTkFrame):
             self.tv.column(key, width=wd, anchor="w" if key in ("value", "video") else "center",
                            stretch=key == "video")
         for kind in ("CA", "ST", "SA", "SA_none"):
-            self.tv.tag_configure(kind, foreground=KINDS[kind][1])
+            self.tv.tag_configure(kind, foreground=TABLE_INK[kind])
         sx = ttk.Scrollbar(box, orient=tk.HORIZONTAL, command=self.tv.xview)
         self.tv.configure(xscrollcommand=sx.set)
         sx.pack(side=tk.BOTTOM, fill=tk.X)
@@ -118,19 +119,21 @@ class ResultsPanel(ctk.CTkFrame):
         self._card("none", "–", text, [], [])
 
     def _card(self, kind, big, sub, details, warnings):
-        title, fg, tint = KINDS.get(kind, KINDS["none"])
-        self.card.configure(fg_color=tint)
-        self.tiles_box.configure(bg=tint)
+        title, card, txt = KINDS.get(kind, KINDS["none"])
+        soft = "#E0F2FE" if txt == th.WHITE else th.INK_SOFT
+        self.card.configure(fg_color=card)
+        self.tiles_box.configure(bg=card)
         for w in (self.lbl_kind, self.lbl_big, self.lbl_sub, self.lbl_more):
-            w.configure(fg_color=tint)
-        self.lbl_kind.configure(text=title, text_color=fg)
-        self.lbl_big.configure(text=big, text_color=fg)
-        self.lbl_sub.configure(text=sub, text_color=fg)
+            w.configure(fg_color=card)
+        self.lbl_kind.configure(text=title, text_color=soft)
+        self.lbl_big.configure(text=big, text_color=txt)
+        self.lbl_sub.configure(text=sub, text_color=soft if txt == th.WHITE else th.INK_SOFT)
+        self.lbl_more.configure(text_color=soft)
         tiles, more = details[:N_TILES], details[N_TILES:]
         self.tiles_box.pack_forget()
         self.lbl_more.pack_forget()
         if tiles:
-            self.tiles_box.pack(fill=tk.X, padx=12, pady=(0, 6))
+            self.tiles_box.pack(fill=tk.X, padx=12, pady=(0, 8))
         for k, (t, v, n) in enumerate(self.tiles):
             if k < len(tiles):
                 v.configure(text=str(tiles[k][1]))

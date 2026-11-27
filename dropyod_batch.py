@@ -13,6 +13,7 @@ import numpy as np
 import cv2
 from PIL import Image, ImageTk
 import dropyod_pd as cpd
+import dropyod_theme as th
 
 CONC_RE = re.compile(r"(\d+(?:\.\d+)?)\s*m?M", re.I)
 
@@ -87,7 +88,7 @@ class BatchWindow(tk.Frame):
 
         bot = tk.Frame(self); bot.pack(fill=tk.BOTH, padx=8, pady=4)
         self.prog = ttk.Progressbar(bot, maximum=1.0); self.prog.pack(fill=tk.X)
-        self.txt = tk.Text(bot, height=6, font=("Consolas", 9)); self.txt.pack(fill=tk.BOTH, expand=True, pady=4)
+        self.txt = tk.Text(bot, height=6, font=th.tkf("small", mono=True)); self.txt.pack(fill=tk.BOTH, expand=True, pady=4)
         out = tk.Frame(self); out.pack(fill=tk.X, padx=8, pady=(0, 8))
         ttk.Button(out, text="💾 Save per-drop CSV", command=self.save_drops).pack(side=tk.LEFT)
         ttk.Button(out, text="💾 Save summary CSV", command=self.save_summary).pack(side=tk.LEFT, padx=4)
@@ -98,7 +99,7 @@ class BatchWindow(tk.Frame):
         ttk.Button(out2, text="📉 γ vs drop age", command=self.plot_age).pack(side=tk.LEFT, padx=4)
         ttk.Button(out2, text="💾 Save session", command=self.save_session).pack(side=tk.LEFT, padx=4)
         ttk.Button(out2, text="📂 Load session", command=self.load_session).pack(side=tk.LEFT, padx=4)
-        self.lbl_cmc = tk.Label(self, text="", fg="blue", anchor="w", font=("Arial", 10, "bold"))
+        self.lbl_cmc = tk.Label(self, text="", fg="blue", anchor="w", font=th.tkf("body", "bold"))
         # pack from the bottom up so that the result line and the buttons never fall outside the window; the table takes the rest
         for w in (mid, bot, out, out2): w.pack_forget()
         self.lbl_cmc.pack(side=tk.BOTTOM, fill=tk.X, padx=12, pady=(0, 6))
@@ -258,7 +259,7 @@ class BatchWindow(tk.Frame):
         km = cpd.keep_mask([r["gamma_fit"] for r in good], 3.0 if self.v_mad.get() else None)
         kept_ids = set(id(r) for r, k in zip(good, km) if k)
         win = tk.Toplevel(self); win.title("Drops — " + os.path.basename(path)); win.geometry("1100x760")
-        info = tk.Label(win, text="click a drop to see its contour (green) and the fitted Young–Laplace profile (red)", anchor="w", justify="left", font=("Consolas", 10))
+        info = tk.Label(win, text="click a drop to see its contour (green) and the fitted Young–Laplace profile (red)", anchor="w", justify="left", font=th.tkf("small", mono=True))
         info.pack(side=tk.TOP, fill=tk.X, padx=8, pady=(6, 0))
         left = tk.Frame(win); left.pack(side=tk.LEFT, fill=tk.Y, padx=6, pady=6)
         cols = ("drop", "t", "age", "gamma", "rms", "status")
@@ -307,7 +308,7 @@ class BatchWindow(tk.Frame):
             messagebox.showinfo("DropYod", "matplotlib not available (%s)" % e, parent=self); return
         rms = float(self.v_rms.get()); sel = set(self.tree.selection())
         win = tk.Toplevel(self); win.title("Surface tension versus drop age")
-        fig = Figure(figsize=(6.4, 4.6), dpi=100); ax = fig.add_subplot(111)
+        fig = Figure(figsize=(6.4, 4.6), dpi=th.fig_dpi()); ax = fig.add_subplot(111)
         for f in self.files:
             if sel and f["path"] not in sel: continue
             rr = [r for r in self.records if r["video"] == f["path"] and r["rms_px"] <= rms]
@@ -376,7 +377,7 @@ class BatchWindow(tk.Frame):
         except Exception as e:
             messagebox.showinfo("DropYod", "matplotlib not available (%s); numbers are in the log" % e, parent=self); return
         win = tk.Toplevel(self); win.title("Surface-tension isotherm")
-        fig = Figure(figsize=(6, 4.5), dpi=100, constrained_layout=True); ax = fig.add_subplot(111)
+        fig = Figure(figsize=(6, 4.5), dpi=th.fig_dpi(), constrained_layout=True); ax = fig.add_subplot(111)
         ax.errorbar(c, g, yerr=sd, fmt="o", ms=7, mfc="#2b6ca3", mec="white", mew=0.8, ecolor="#2b6ca3", capsize=3)
         ax.spines["top"].set_visible(False); ax.spines["right"].set_visible(False)
         # two lines with free slopes: solid over the fitted points, dashed to the intersection (the CMC)

@@ -22,16 +22,24 @@ successor of CASTA v2 (Contact Angle & Surface Tension Analyzer); everything CAS
     Γmax and A_min** (two straight lines with free slopes, points within 10 % of the CMC not fitted; Gibbs equation).
 
 ## The window (27 November 2026)
-One window in the look of the Likit app (cream paper, navy ink, a tint for each method, pill buttons; CustomTkinter):
-- **Top:** the three methods: Contact angle · Surface tension · Sliding angle.
-- **Left:** the video, crop, scale, and image adjustments (folded away).
-- **Middle:** the picture being analysed with the controls of the method under it. Whole-video analyses open here in
-  place of the picture, not in pop-up windows: every frame, compare fits, the pendant-drop batch, the sliding angle
-  (the video card steps aside for them; "Back to the picture" returns).
-- **Right:** the result card (the number large, stat tiles, warnings) and every result of the session, to copy or
-  save as one CSV (`ca_*`, `st_*`, `sa_*` columns).
+Full screen, four panels, one bright colour per method (contact angle sky, surface tension amber, sliding angle green):
+- **Top bar:** the three methods.
+- **Left, numbered steps of the method:** a green ✓ when a step is done, with what was done (the file, the frame, the
+  crop, the result); the step to do now is outlined in the method's colour and open; optional steps are marked.
+  - Contact angle: open video → pick the frame → measure (Auto; crop or by hand folded) → every frame / compare fits
+    (optional) → save.
+  - Surface tension: open video → pick the frame → crop (needle at the top) → needle and liquid → measure (Young–Laplace
+    or two-diameter) → many videos → isotherm / CMC (optional) → save.
+  - Sliding angle: open video → settings → find the sliding angle → several videos (optional) → save.
+- **Middle:** the original video with the player (top) and the analysed picture with the fit (bottom). A whole-video
+  analysis (sliding angle, every frame, compare fits, pendant batch) takes the whole middle — no pop-up windows.
+- **Right:** the result card in the method's colour (the number large, stat tiles, warnings) and every result of the
+  session, to copy or save as one CSV (`ca_*`, `st_*`, `sa_*` columns).
+- **Sizes:** one font scale for the whole app, drawn for a 1920-px-wide screen and enlarged by the same factor on a
+  bigger one (×2 on a 4K screen).
 - **Scale:** opening another video clears the scale of the last one. The sliding-angle part takes its 1 mm from the
   video's own `_info.json` or drop volume.
+- Look: `dropyod_theme.py`. Steps: `dropyod_steps.py`. Results column: `dropyod_results.py`.
 
 ## New in DropYod 1.0: sliding angle (25 November 2026)
 Method of Nongnual, Kaewpirom & Damnong, *ACS Omega* 2022, 7, 13178 (MATLAB `slidingangle.m` v2.2), in Python, with

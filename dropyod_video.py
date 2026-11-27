@@ -21,6 +21,7 @@ import numpy as np
 from PIL import Image, ImageTk
 
 import dropyod_ca as cca
+import dropyod_theme as th
 
 BASE_AUTO_ONCE = "Auto: found once for the whole video (sample does not move)"
 BASE_AUTO_EACH = "Auto: found again in every frame"
@@ -79,7 +80,7 @@ class VideoCAWindow(tk.Frame):
         top.pack(side=tk.TOP, fill=tk.X, padx=8, pady=6)
         r0 = tk.Frame(top, bg=bg); r0.pack(fill=tk.X)
         ttk.Button(r0, text="📂 Video …", command=self.pick_video).pack(side=tk.LEFT)
-        self.lbl_path = tk.Label(r0, text=self._path_text(), bg=bg, anchor="w", font=("Arial", 9, "bold"))
+        self.lbl_path = tk.Label(r0, text=self._path_text(), bg=bg, anchor="w", font=th.tkf("small", "bold"))
         self.lbl_path.pack(side=tk.LEFT, padx=8, fill=tk.X, expand=True)
         r1 = tk.Frame(top, bg=bg); r1.pack(fill=tk.X, pady=3)
         tk.Label(r1, text="Method", bg=bg).pack(side=tk.LEFT)
@@ -120,14 +121,14 @@ class VideoCAWindow(tk.Frame):
         ttk.Button(out, text="📋 Copy table", command=self.copy_table).pack(side=tk.LEFT, padx=4)
         ttk.Button(out, text="🖼 Save plot PNG", command=self.save_plot).pack(side=tk.LEFT, padx=4)
         ttk.Button(out, text="👁 Show selected frame", command=self.show_selected).pack(side=tk.LEFT, padx=4)
-        self.lbl_sum = tk.Label(self, text="", fg="blue", anchor="w", font=("Arial", 10, "bold"))
+        self.lbl_sum = tk.Label(self, text="", fg="blue", anchor="w", font=th.tkf("body", "bold"))
         self.lbl_sum.pack(side=tk.BOTTOM, fill=tk.X, padx=12, pady=(0, 4))
         self.prog = ttk.Progressbar(self, maximum=1.0)
         self.prog.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=2)
 
         body = tk.PanedWindow(self, orient=tk.HORIZONTAL, sashwidth=4)
         body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=8)
-        left = tk.PanedWindow(body, orient=tk.VERTICAL, sashwidth=4); body.add(left, width=760)
+        left = tk.PanedWindow(body, orient=tk.VERTICAL, sashwidth=4); body.add(left, width=th.PX(620))
         self.cv = tk.Canvas(left, bg="black", highlightthickness=0)
         left.add(self.cv, height=300)
         self.plot_frame = tk.Frame(left)
@@ -329,7 +330,7 @@ class VideoCAWindow(tk.Frame):
         for wdg in self.plot_frame.winfo_children():
             wdg.destroy()
         ok = [r for r in self.records if r["ok"]]
-        fig = Figure(figsize=(7.4, 2.8), dpi=100, layout="constrained")   # labels stay inside when resized
+        fig = Figure(figsize=(7.4, 2.8), dpi=th.fig_dpi(), layout="constrained")   # labels stay inside when resized
         ax = fig.add_subplot(111)
         if ok:
             t = np.array([r["t"] for r in ok])
@@ -433,7 +434,7 @@ class CompareFitsWindow(tk.Frame):
                 best, summary["best_mean"], summary["best_left"], summary["best_right"])
         else:
             txt = "No fit gave an angle"
-        ttk.Label(top, text=txt, font=("Segoe UI", 12, "bold")).pack(anchor="w")
+        ttk.Label(top, text=txt, font=th.tkf("title", "bold")).pack(anchor="w")
         if summary.get("note"):
             ttk.Label(top, text=summary["note"], wraplength=1060, foreground="#8a4b00").pack(anchor="w", pady=(2, 6))
         cols = ("fit", "left", "right", "mean", "diff", "rms", "what")

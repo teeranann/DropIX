@@ -15,6 +15,7 @@ import customtkinter as ctk
 import dropyod_pd as cpd
 import dropyod_ca as cca
 import dropyod_theme as th
+from dropyod_steps import StepRail
 
 try: ctypes.windll.shcore.SetProcessDpiAwareness(1)
 except: pass
@@ -167,7 +168,11 @@ class DropYodApp:
     def __init__(self, root):
         self.root = root
         self.root.title(APP_TITLE)
-        self.root.geometry("2000x1400")
+        self.root.geometry("1920x1080")
+        try:
+            self.root.state("zoomed")          # made for a full screen
+        except tk.TclError:
+            pass
         self.root.configure(bg=THEME["bg_main"])
 
         # Video State
@@ -234,244 +239,371 @@ class DropYodApp:
         self._init_ui()
 
     def _init_ui(self):
-        """One window in the Likit look: a header with the three methods, the video on the left, the work area in the
-        middle (the picture being analysed, or the panel of a whole-video analysis — never a pop-up), results on the
-        right."""
+        """Full-screen window, four panels: the numbered steps of the method (left), the original video (middle, top),
+        the picture being analysed (middle, bottom), the results (right). A whole-video analysis (sliding angle, every
+        frame, compare fits, pendant batch) takes the whole middle — no pop-up windows."""
         th.setup(self.root)
         R = self.root
         R.grid_columnconfigure(1, weight=1)
         R.grid_rowconfigure(1, weight=1)
+        S = th.SZ
 
-        # === header: name + the three methods ===
-        head = tk.Frame(R, bg=th.CREAM); head.grid(row=0, column=0, columnspan=3, sticky="ew", padx=18, pady=(12, 6))
-        th.label(head, "DropYod", 24, "bold").pack(side=tk.LEFT)
-        th.label(head, "  drop shape analysis", 12, color=th.INK_SOFT).pack(side=tk.LEFT, pady=(8, 0))
-        self.v_method = tk.StringVar(value="Contact angle")
-        self.seg_method = ctk.CTkSegmentedButton(
-            head, values=[th.MODES[k]["name"] for k in ("CA", "ST", "SA")], variable=self.v_method,
-            command=lambda v: self.set_method({m["name"]: k for k, m in th.MODES.items()}[v]), height=36,
-            corner_radius=18, font=th.F(12, "bold"), fg_color=th.SAND, selected_color="#D6E6F7",
-            selected_hover_color="#C4DAF2", unselected_color=th.WHITE, unselected_hover_color=th.PARCHMENT,
-            text_color=th.INK, bg_color=th.CREAM)
-        self.seg_method.pack(side=tk.RIGHT)
+        # === top bar: name + the three methods (each in its own colour) ===
+        bar = tk.Frame(R, bg=th.BAR); bar.grid(row=0, column=0, columnspan=3, sticky="ew")
+        tk.Label(bar, text="DropYod", bg=th.BAR, fg=th.WHITE, font=(th._FAMILY[0], th.PT(22), "bold")).pack(side=tk.LEFT, padx=(20, 8), pady=10)
+        tk.Label(bar, text="drop shape analysis · contact angle · surface tension · sliding angle", bg=th.BAR,
+                 fg="#BFDBFE", font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.LEFT, pady=(6, 0))
+        self.tabs = {}
+        for k in ("SA", "ST", "CA"):
+            m = th.MODES[k]
+            b = ctk.CTkButton(bar, text=f"{m['icon']}  {m['name']}", command=lambda k=k: self.set_method(k), height=38,
+                              corner_radius=19, font=th.F(S["body"], "bold"), fg_color="#2B4AA0", hover_color="#3557B5",
+                              text_color=th.WHITE, bg_color=th.BAR, width=190)
+            b.pack(side=tk.RIGHT, padx=(0, 10), pady=10)
+            self.tabs[k] = b
 
-        # === left: the video ===
-        left = self.left = th.card(R, th.VIDEO_TINT, width=330)
-        left.grid(row=1, column=0, sticky="nsw", padx=(18, 8), pady=(0, 16))
-        left.grid_propagate(False)
-        left.pack_propagate(False)
-        lh = tk.Frame(left, bg=th.VIDEO_TINT); lh.pack(fill=tk.X, padx=14, pady=(12, 4))
-        th.tile(lh, "▶", th.BLUE).pack(side=tk.LEFT)
-        th.label(lh, "  Video", 15, "bold").pack(side=tk.LEFT)
-        self.lbl_file = th.LLabel(left, text="no video yet", font=th.F(10), text_color=th.INK_SOFT, anchor="w")
-        self.lbl_file.pack(fill=tk.X, padx=16)
-        self.cv_vid = tk.Canvas(left, width=CANVAS_W, height=CANVAS_H, bg="#1E2430", cursor="cross", highlightthickness=0)
-        self.cv_vid.pack(fill=tk.X, padx=14, pady=6)
-        self.cv_vid.bind("<Configure>", self.on_vid_canvas_configure)
-        self.cv_vid.bind("<ButtonPress-1>", self.on_vid_click)
-        self.cv_vid.bind("<B1-Motion>", self.on_vid_drag)
-        self.cv_vid.bind("<ButtonRelease-1>", self.on_vid_release)
-        self.sl_frame = ttk.Scale(left, from_=0, to=100, command=self.on_seek)
-        self.sl_frame.pack(fill=tk.X, padx=14)
-        btns = tk.Frame(left, bg=th.VIDEO_TINT); btns.pack(fill=tk.X, padx=14, pady=(6, 2))
-        th.LButton(btns, "Open video", self.load_video, "primary", width=110).pack(side=tk.LEFT)
-        th.LButton(btns, "‹", lambda: self.step_frame(-1), "quiet", width=34).pack(side=tk.LEFT, padx=(8, 2))
-        self.btn_play = th.LButton(btns, "▶", self.toggle_play, "quiet", width=34)
-        self.btn_play.pack(side=tk.LEFT, padx=2)
-        th.LButton(btns, "›", lambda: self.step_frame(1), "quiet", width=34).pack(side=tk.LEFT, padx=2)
-        info_box = tk.Frame(btns, bg=th.VIDEO_TINT); info_box.pack(side=tk.RIGHT)
-        self.ent_time = ctk.CTkEntry(info_box, width=86, textvariable=self.current_time_var, font=th.F(10), justify="center",
-                                     height=26, border_color=th.SAND, fg_color=th.WHITE, text_color=th.INK)
-        self.ent_time.grid(row=0, column=0)
-        tk.Label(info_box, textvariable=self.total_time_var, bg=th.VIDEO_TINT, fg=th.INK_SOFT).grid(row=0, column=1, padx=(4, 0), sticky="w")
-        self.ent_frame = ctk.CTkEntry(info_box, width=86, textvariable=self.current_frame_var, font=th.F(10), justify="center",
-                                      height=26, border_color=th.SAND, fg_color=th.WHITE, text_color=th.INK)
-        self.ent_frame.grid(row=1, column=0, pady=(2, 0))
-        tk.Label(info_box, textvariable=self.total_frame_var, bg=th.VIDEO_TINT, fg=th.INK_SOFT).grid(row=1, column=1, padx=(4, 0), sticky="w")
+        # === left: the numbered steps of each method ===
+        self.rail_box = tk.Frame(R, bg=th.CREAM, width=th.PX(370))
+        self.rail_box.grid(row=1, column=0, sticky="nsw", padx=(14, 6), pady=12)
+        self.rail_box.grid_propagate(False); self.rail_box.pack_propagate(False)
+        self.rail_title = th.LLabel(self.rail_box, text="", font=th.F(S["title"], "bold"), text_color=th.INK, anchor="w")
+        self.rail_title.pack(fill=tk.X, padx=4, pady=(0, 6))
+        self.rails = {k: StepRail(self.rail_box, k) for k in ("CA", "ST", "SA")}
+        self._build_rail_ca(self.rails["CA"])
+        self._build_rail_st(self.rails["ST"])
+        self._build_rail_sa(self.rails["SA"])
+
+        # === middle: original video (top) and the picture being analysed (bottom) ===
+        mid = tk.Frame(R, bg=th.CREAM)
+        mid.grid(row=1, column=1, sticky="nsew", padx=6, pady=12)
+        self.pics = tk.Frame(mid, bg=th.CREAM)
+        self.pics.grid_columnconfigure(0, weight=1)
+        self.pics.grid_rowconfigure(0, weight=1, uniform="p")
+        self.pics.grid_rowconfigure(1, weight=1, uniform="p")
+        self.pics.pack(fill=tk.BOTH, expand=True)
+
+        vc = th.card(self.pics, th.WHITE, radius=16)
+        vc.grid(row=0, column=0, sticky="nsew", pady=(0, 6))
+        vh = tk.Frame(vc, bg=th.WHITE); vh.pack(fill=tk.X, padx=14, pady=(10, 4))
+        th.tile(vh, "▶", th.BAR, 28).pack(side=tk.LEFT)
+        th.label(vh, "  Original video", S["title"], "bold").pack(side=tk.LEFT)
+        self.lbl_file = th.LLabel(vh, text="  no video yet", font=th.F(S["small"]), text_color=th.INK_SOFT, anchor="w")
+        self.lbl_file.pack(side=tk.LEFT, padx=6)
+        self.lbl_scale_left = th.LLabel(vh, text="", font=th.F(S["small"], "bold"), text_color=th.INK_SOFT)
+        self.lbl_scale_left.pack(side=tk.RIGHT)
+        # player under the picture (packed first so it stays visible)
+        pl = tk.Frame(vc, bg=th.WHITE); pl.pack(side=tk.BOTTOM, fill=tk.X, padx=14, pady=(4, 10))
+        th.LButton(pl, "‹", lambda: self.step_frame(-1), "quiet", width=36).pack(side=tk.LEFT)
+        self.btn_play = th.LButton(pl, "▶", self.toggle_play, "quiet", width=36)
+        self.btn_play.pack(side=tk.LEFT, padx=4)
+        th.LButton(pl, "›", lambda: self.step_frame(1), "quiet", width=36).pack(side=tk.LEFT)
+        self.sl_frame = ttk.Scale(pl, from_=0, to=100, command=self.on_seek)
+        self.sl_frame.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=12)
+        for var, total, w in ((self.current_frame_var, self.total_frame_var, 70), (self.current_time_var, self.total_time_var, 100)):
+            ent = ctk.CTkEntry(pl, width=w, textvariable=var, font=th.F(S["small"]), justify="center", height=30,
+                               border_color=th.SAND, fg_color=th.PARCHMENT, text_color=th.INK)
+            ent.pack(side=tk.LEFT)
+            tk.Label(pl, text="/", bg=th.WHITE, fg=th.INK_SOFT).pack(side=tk.LEFT, padx=2)
+            tk.Label(pl, textvariable=total, bg=th.WHITE, fg=th.INK_SOFT).pack(side=tk.LEFT, padx=(0, 12))
+            if var is self.current_frame_var:
+                self.ent_frame = ent
+            else:
+                self.ent_time = ent
         for ent, jump, fin, fout, esc in ((self.ent_time, self.jump_to_time_from_entry, self.on_time_entry_focus_in,
                                           self.on_time_entry_focus_out, self.cancel_time_entry),
                                          (self.ent_frame, self.jump_to_frame_from_entry, self.on_frame_entry_focus_in,
                                           self.on_frame_entry_focus_out, self.cancel_frame_entry)):
             ent.bind("<Return>", jump); ent.bind("<KP_Enter>", jump); ent.bind("<FocusIn>", fin)
             ent.bind("<FocusOut>", fout); ent.bind("<Escape>", esc)
-        crop = tk.Frame(left, bg=th.VIDEO_TINT); crop.pack(fill=tk.X, padx=14, pady=(10, 0))
-        th.LButton(crop, "✂  Crop → analyse", self.do_crop, "outline", width=150).pack(side=tk.LEFT)
-        th.label(crop, "  drag a box on the video first", 10, color=th.INK_SOFT).pack(side=tk.LEFT)
-        self.lbl_scale_left = th.LLabel(left, text="", font=th.F(10, "bold"), text_color=th.INK_SOFT, anchor="w")
-        self.lbl_scale_left.pack(fill=tk.X, padx=16, pady=(8, 0))
-        adj = self._fold(left, "Image adjustments", th.VIDEO_TINT)
-        self.create_entry_slider(adj, "Brightness", self.v_bright, -100, 100, 0)
-        self.create_entry_slider(adj, "Contrast", self.v_contrast, -50, 100, 1)
-        self.btn_binary = th.LButton(adj, "Solid Black (Off)", self.toggle_binary, "quiet", height=28, width=130)
-        self.btn_binary.grid(row=2, column=0, sticky="w", pady=2)
-        ttk.Scale(adj, from_=0, to=255, variable=self.v_thresh, command=self._snap_int(self.v_thresh, self.on_live_adjust)).grid(row=2, column=1, sticky="ew", padx=6)
-        e = ctk.CTkEntry(adj, textvariable=self.v_thresh, width=50, height=26, border_color=th.SAND, fg_color=th.WHITE)
-        e.grid(row=2, column=2); e.bind("<Return>", self.on_live_adjust); e.bind("<FocusOut>", self.on_live_adjust)
-        self.btn_diff = th.LButton(adj, "Differential (Off)", self.toggle_differential, "quiet", height=28, width=130)
-        self.btn_diff.grid(row=3, column=0, sticky="w", pady=2)
-        ttk.Scale(adj, from_=0, to=100, variable=self.v_diff_thresh, command=self._snap_int(self.v_diff_thresh, self.on_live_adjust)).grid(row=3, column=1, sticky="ew", padx=6)
-        e = ctk.CTkEntry(adj, textvariable=self.v_diff_thresh, width=50, height=26, border_color=th.SAND, fg_color=th.WHITE)
-        e.grid(row=3, column=2); e.bind("<Return>", self.on_live_adjust); e.bind("<FocusOut>", self.on_live_adjust)
-        th.label(adj, "Diff frames", 10).grid(row=4, column=0, sticky="w")
-        ttk.Scale(adj, from_=1, to=20, variable=self.v_diff_frames, command=self.on_diff_frames_change).grid(row=4, column=1, sticky="ew", padx=6)
-        e = ctk.CTkEntry(adj, textvariable=self.v_diff_frames, width=50, height=26, border_color=th.SAND, fg_color=th.WHITE)
-        e.grid(row=4, column=2); e.bind("<Return>", self.on_diff_frames_change); e.bind("<FocusOut>", self.on_diff_frames_change)
-        adj.grid_columnconfigure(1, weight=1)
+        self.cv_vid = tk.Canvas(vc, bg=th.PARCHMENT, cursor="cross", highlightthickness=0, width=200, height=150)
+        self.cv_vid.pack(fill=tk.BOTH, expand=True, padx=14)
+        self.cv_vid.bind("<Configure>", self.on_vid_canvas_configure)
+        self.cv_vid.bind("<ButtonPress-1>", self.on_vid_click)
+        self.cv_vid.bind("<B1-Motion>", self.on_vid_drag)
+        self.cv_vid.bind("<ButtonRelease-1>", self.on_vid_release)
 
-        # === middle: the work area ===
-        mid = th.card(R, th.WHITE)
-        mid.grid(row=1, column=1, sticky="nsew", padx=8, pady=(0, 16))
-        mh = tk.Frame(mid, bg=th.WHITE); mh.pack(side=tk.TOP, fill=tk.X, padx=14, pady=(10, 0))
-        self.tile_mode = th.tile(mh, th.MODES["CA"]["icon"], th.MODES["CA"]["tile"])
+        ac = th.card(self.pics, th.WHITE, radius=16)
+        ac.grid(row=1, column=0, sticky="nsew", pady=(6, 0))
+        ah = tk.Frame(ac, bg=th.WHITE); ah.pack(fill=tk.X, padx=14, pady=(10, 4))
+        self.tile_mode = th.tile(ah, "◔", th.MODES["CA"]["tile"], 28)
         self.tile_mode.pack(side=tk.LEFT)
-        self.lbl_view = th.LLabel(mh, text="", font=th.F(15, "bold"), text_color=th.INK)
-        self.lbl_view.pack(side=tk.LEFT, padx=10)
-        self.btn_back = th.LButton(mh, "◀  Back to the picture", lambda: self._show_view("picture"), "outline", height=28)
-        self.btn_clear = th.LButton(mh, "Clear marks", self.clear_all, "quiet", height=28, width=100)
-        self.btn_clear.pack(side=tk.RIGHT)
-
-        # the controls of the method, under the work area (packed first: they stay visible on a small screen)
-        self.bar_box = tk.Frame(mid, bg=th.WHITE)
-        self.bar_box.pack(side=tk.BOTTOM, fill=tk.X, padx=14, pady=(4, 12))
-        self.view_box = tk.Frame(mid, bg=th.WHITE)
-        self.view_box.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=14, pady=8)
-        self.cv_res = tk.Canvas(self.view_box, bg=th.PARCHMENT, highlightthickness=0)
+        th.label(ah, "  Analysed", S["title"], "bold").pack(side=tk.LEFT)
+        th.label(ah, "  the cropped picture with the fit (drag here to place points)", S["small"], color=th.INK_SOFT).pack(side=tk.LEFT)
+        th.LButton(ah, "Clear marks", self.clear_all, "quiet", height=30, width=110).pack(side=tk.RIGHT)
+        self.cv_res = tk.Canvas(ac, bg=th.PARCHMENT, highlightthickness=0, width=200, height=150)
+        self.cv_res.pack(fill=tk.BOTH, expand=True, padx=14, pady=(0, 12))
         self.cv_res.bind("<ButtonPress-1>", self.on_res_click)
         self.cv_res.bind("<B1-Motion>", self.on_res_drag)
         self.cv_res.bind("<ButtonRelease-1>", self.on_res_release)
-        self.views = {"picture": self.cv_res}
+
+        # a whole-video panel takes the whole middle
+        self.panel_area = th.card(mid, th.WHITE, radius=16)
+        ph = tk.Frame(self.panel_area, bg=th.WHITE); ph.pack(fill=tk.X, padx=14, pady=(10, 4))
+        self.panel_tile = th.tile(ph, "◔", th.MODES["CA"]["tile"], 28)
+        self.panel_tile.pack(side=tk.LEFT)
+        self.lbl_view = th.LLabel(ph, text="", font=th.F(S["title"], "bold"), text_color=th.INK)
+        self.lbl_view.pack(side=tk.LEFT, padx=10)
+        self.btn_back = th.LButton(ph, "◀  Back to the pictures", lambda: self._show_view("picture"), "outline", height=30)
+        self.view_box = tk.Frame(self.panel_area, bg=th.WHITE)
+        self.view_box.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
+        self.views = {"picture": self.pics}
         self.view_titles = {}
-        self.bars = {}
-
-        # contact angle
-        bar = self.bars["CA"] = th.card(self.bar_box, th.MODES["CA"]["tint"], radius=14, border=False)
-        r = tk.Frame(bar, bg=th.MODES["CA"]["tint"]); r.pack(fill=tk.X, padx=12, pady=(10, 4))
-        th.LButton(r, "⚡  Auto: baseline + edge + angle", self.auto_contact_angle, "primary", height=36, width=220).pack(side=tk.LEFT)
-        th.LButton(r, "Every frame", self.open_video_ca_window, "outline", height=36).pack(side=tk.LEFT, padx=(8, 0))
-        th.LButton(r, "Compare fits", self.compare_all_fits, "outline", height=36).pack(side=tk.LEFT, padx=(8, 0))
-        th.label(r, "   Fit", 11, color=th.INK_SOFT).pack(side=tk.LEFT)
-        ctk.CTkOptionMenu(r, variable=self.fit_method, values=list(cca.METHODS), width=170, height=32, corner_radius=16,
-                          fg_color=th.WHITE, button_color=th.PARCHMENT, button_hover_color=th.SAND, text_color=th.INK,
-                          dropdown_fg_color=th.WHITE, dropdown_text_color=th.INK, font=th.F(11)).pack(side=tk.LEFT, padx=6)
-        self.lbl_fit_info = th.LLabel(bar, text="", font=th.F(10), text_color=th.INK_SOFT, anchor="w", justify="left",
-                                      wraplength=560)
-        self.lbl_fit_info.pack(fill=tk.X, padx=14)
-        self.fit_method.trace_add("write", lambda *a: self.lbl_fit_info.configure(text=cca.METHOD_INFO.get(self.fit_method.get(), "")))
-        self.lbl_fit_info.configure(text=cca.METHOD_INFO.get(self.fit_method.get(), ""))
-        man = self._fold(bar, "Manual: baseline → drop → edge → fit → angle", th.MODES["CA"]["tint"])
-        r1 = tk.Frame(man, bg=th.MODES["CA"]["tint"]); r1.pack(fill=tk.X)
-        self.btn_set_baseline = th.LButton(r1, "1 Baseline B1 B2", self.start_baseline, "outline", height=28)
-        self.btn_set_baseline.pack(side=tk.LEFT, padx=(0, 4))
-        th.LButton(r1, "2 Apply", self.apply_baseline, "outline", height=28).pack(side=tk.LEFT, padx=4)
-        self.btn_select_roi = th.LButton(r1, "3 Select drop", self.start_roi_ca, "outline", height=28)
-        self.btn_select_roi.pack(side=tk.LEFT, padx=4)
-        th.LButton(r1, "4 Edge", self.calc_drop_fit, "outline", height=28).pack(side=tk.LEFT, padx=4)
-        self.btn_pen = th.LButton(r1, "✏", self.toggle_pen_mode, "on", height=28, width=34)
-        self.btn_pen.pack(side=tk.LEFT, padx=4)
-        self.btn_erase = th.LButton(r1, "🧹", self.toggle_erase_mode, "quiet", height=28, width=34)
-        self.btn_erase.pack(side=tk.LEFT, padx=4)
-        th.LButton(r1, "5 Fit", self.fit_edge, "outline", height=28).pack(side=tk.LEFT, padx=4)
-        th.LButton(r1, "6 Angle", self.calc_contact_angle_final, "outline", height=28).pack(side=tk.LEFT, padx=4)
-
-        # surface tension
-        tint = th.MODES["ST"]["tint"]
-        bar = self.bars["ST"] = th.card(self.bar_box, tint, radius=14, border=False)
-        r = tk.Frame(bar, bg=tint); r.pack(fill=tk.X, padx=12, pady=(10, 4))
-        th.LButton(r, "Fit Young–Laplace profile", self.calc_yl_fit, "primary", height=36, width=220).pack(side=tk.LEFT)
-        th.LButton(r, "Two-diameter", self.calc_st, "outline", height=36).pack(side=tk.LEFT, padx=(8, 0))
-        th.LButton(r, "Batch → isotherm / CMC", self.open_batch_window, "outline", height=36).pack(side=tk.LEFT, padx=(8, 0))
-        r = tk.Frame(bar, bg=tint); r.pack(fill=tk.X, padx=12, pady=(2, 4))
-        th.label(r, "Needle OD (mm)", 11, color=th.INK_SOFT).pack(side=tk.LEFT)
-        self.ent_needle_od = ctk.CTkEntry(r, width=70, height=30, border_color=th.SAND, fg_color=th.WHITE, text_color=th.INK)
-        self.ent_needle_od.insert(0, "1.239"); self.ent_needle_od.pack(side=tk.LEFT, padx=(6, 14))
-        th.label(r, "Δρ (kg/m³)", 11, color=th.INK_SOFT).pack(side=tk.LEFT)
-        self.ent_drho = ctk.CTkEntry(r, width=70, height=30, border_color=th.SAND, fg_color=th.WHITE, text_color=th.INK)
-        self.ent_drho.insert(0, "997.0"); self.ent_drho.pack(side=tk.LEFT, padx=(6, 14))
-        th.LButton(r, "Scale from the needle", self.auto_scale_needle, "outline", height=30).pack(side=tk.LEFT)
-        f1 = self._fold(bar, "Scale by hand (2 points, or a box on the needle)", tint)
-        r1 = tk.Frame(f1, bg=tint); r1.pack(fill=tk.X)
-        th.label(r1, "Real (mm)", 10, color=th.INK_SOFT).pack(side=tk.LEFT)
-        self.ent_real = ctk.CTkEntry(r1, width=60, height=28, border_color=th.SAND, fg_color=th.WHITE, text_color=th.INK)
-        self.ent_real.insert(0, "1.0"); self.ent_real.pack(side=tk.LEFT, padx=6)
-        self.btn_set_2point = th.LButton(r1, "2 points", self.start_calib_manual, "outline", height=28)
-        self.btn_set_2point.pack(side=tk.LEFT, padx=4)
-        self.btn_set_box = th.LButton(r1, "Box on needle", self.start_calib_box, "outline", height=28)
-        self.btn_set_box.pack(side=tk.LEFT, padx=4)
-        th.LButton(r1, "Set scale", self.calculate_final_scale, "primary", height=28).pack(side=tk.LEFT, padx=4)
-        f2 = self._fold(bar, "Two-diameter constants 1/H = a·S^b", tint)
-        r2 = tk.Frame(f2, bg=tint); r2.pack(fill=tk.X)
-        self.cmb_const = ttk.Combobox(r2, width=26, state="readonly", values=["Exact fit (a 0.3136, b -2.636)", "Goy 2017 (a 0.345, b -2.5)", "Custom"])
-        self.cmb_const.current(0); self.cmb_const.pack(side=tk.LEFT); self.cmb_const.bind("<<ComboboxSelected>>", self.on_const_preset)
-        th.label(r2, "  a", 10, color=th.INK_SOFT).pack(side=tk.LEFT)
-        self.ent_a = ctk.CTkEntry(r2, width=70, height=28, border_color=th.SAND, fg_color=th.WHITE, text_color=th.INK)
-        self.ent_a.insert(0, "0.3136"); self.ent_a.pack(side=tk.LEFT, padx=4)
-        th.label(r2, "b", 10, color=th.INK_SOFT).pack(side=tk.LEFT)
-        self.ent_b = ctk.CTkEntry(r2, width=70, height=28, border_color=th.SAND, fg_color=th.WHITE, text_color=th.INK)
-        self.ent_b.insert(0, "-2.636"); self.ent_b.pack(side=tk.LEFT, padx=4)
-        f0 = self._fold(bar, "Turn the drop to vertical", tint)
-        r0 = tk.Frame(f0, bg=tint); r0.pack(fill=tk.X)
-        self.btn_select_drop_rot = th.LButton(r0, "Select drop", self.start_rotate_roi, "outline", height=28)
-        self.btn_select_drop_rot.pack(side=tk.LEFT)
-        th.LButton(r0, "Auto rotate", self.perform_auto_rotate, "outline", height=28).pack(side=tk.LEFT, padx=6)
-        th.LButton(r0, "Reset", self.reset_rotate, "quiet", height=28, width=60).pack(side=tk.LEFT)
-        self.lbl_rot = th.LLabel(r0, text="Rotation angle: 0.0°", font=th.F(10), text_color=th.BLUE_INK)
-        self.lbl_rot.pack(side=tk.LEFT, padx=8)
-
-        # sliding angle: its panel has its own controls; no bar
-        self.bars["SA"] = tk.Frame(self.bar_box, bg=th.WHITE, height=1)
 
         # === right: results ===
         from dropyod_results import ResultsPanel
         self.results = ResultsPanel(R, on_copy_image=self.copy_image_clip, on_save_png=self.save_png,
-                                    on_append_csv=self.append_csv, methods_text=METHODS_TEXT, width=330)
-        self.results.grid(row=1, column=2, sticky="nse", padx=(8, 18), pady=(0, 16))
+                                    on_append_csv=self.append_csv, methods_text=METHODS_TEXT, width=340)
+        self.results.grid(row=1, column=2, sticky="nse", padx=(6, 14), pady=12)
         self.method = None
         self.set_method("CA")
         self._update_scale_label()
 
+    # ------------------------------------------------------------------ the steps of each method
+    def _step_btn(self, parent, text, cmd, mode=None, kind="outline", **kw):
+        if mode:
+            m = th.MODES[mode]
+            b = th.LButton(parent, text, cmd, color=m["tile"], hover=m["hover"], height=38, **kw)
+        else:
+            b = th.LButton(parent, text, cmd, kind, height=32, **kw)
+        b.pack(fill=tk.X, pady=3)
+        return b
+
+    def _note(self, parent, text):
+        th.LLabel(parent, text=text, font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w", justify="left",
+                  wraplength=250).pack(fill=tk.X, pady=(2, 4))
+
+    def _entry(self, parent, label, value, width=80):
+        r = tk.Frame(parent, bg=th.WHITE); r.pack(fill=tk.X, pady=2)
+        th.label(r, label, th.SZ["body"], color=th.INK_SOFT).pack(side=tk.LEFT)
+        e = ctk.CTkEntry(r, width=width, height=30, border_color=th.SAND, fg_color=th.PARCHMENT, text_color=th.INK,
+                         font=th.F())
+        e.insert(0, value); e.pack(side=tk.RIGHT)
+        return e
+
+    def _video_step(self, rail, hint):
+        s = rail.add("video", "Open the video", hint)
+        self._step_btn(s.body, "📂  Open video …", self.load_video, rail.mode)
+        adj = self._fold(s.body, "Image adjustments (difficult pictures only)", th.WHITE)
+        if not hasattr(self, "btn_binary"):
+            self._build_adjustments(adj)
+        else:
+            self._note(adj, "Set in the Contact angle steps; they apply to every method.")
+        return s
+
+    def _frame_step(self, rail, hint):
+        s = rail.add("frame", "Pick the frame", hint)
+        self._note(s.body, "Move the slider under the video, or type the frame number there.")
+        r = tk.Frame(s.body, bg=th.WHITE); r.pack(fill=tk.X)
+        th.LButton(r, "‹ previous", lambda: self.step_frame(-1), "quiet", height=30).pack(side=tk.LEFT, expand=True, fill=tk.X)
+        th.LButton(r, "next ›", lambda: self.step_frame(1), "quiet", height=30).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(6, 0))
+        self._step_btn(s.body, "Use this frame ✓", lambda: rail.done("frame", self._frame_text()))
+        return s
+
+    def _save_step(self, rail):
+        s = rail.add("save", "Save the results", "copy, picture, CSV of the session")
+        self._step_btn(s.body, "📋  Copy the result", self.results_copy)
+        self._step_btn(s.body, "💾  Save the picture (PNG) …", self.save_png)
+        self._step_btn(s.body, "📑  Append to a CSV file …", self.append_csv)
+        self._step_btn(s.body, "💾  Save the session (CSV) …", self.results_save)
+        return s
+
+    def _build_adjustments(self, adj):
+        self.create_entry_slider(adj, "Brightness", self.v_bright, -100, 100, 0)
+        self.create_entry_slider(adj, "Contrast", self.v_contrast, -50, 100, 1)
+        self.btn_binary = th.LButton(adj, "Solid Black (Off)", self.toggle_binary, "quiet", height=28, width=120)
+        self.btn_binary.grid(row=2, column=0, sticky="w", pady=2)
+        ttk.Scale(adj, from_=0, to=255, variable=self.v_thresh, command=self._snap_int(self.v_thresh, self.on_live_adjust)).grid(row=2, column=1, sticky="ew", padx=6)
+        self.btn_diff = th.LButton(adj, "Differential (Off)", self.toggle_differential, "quiet", height=28, width=120)
+        self.btn_diff.grid(row=3, column=0, sticky="w", pady=2)
+        ttk.Scale(adj, from_=0, to=100, variable=self.v_diff_thresh, command=self._snap_int(self.v_diff_thresh, self.on_live_adjust)).grid(row=3, column=1, sticky="ew", padx=6)
+        th.label(adj, "Diff frames", th.SZ["small"]).grid(row=4, column=0, sticky="w")
+        ttk.Scale(adj, from_=1, to=20, variable=self.v_diff_frames, command=self.on_diff_frames_change).grid(row=4, column=1, sticky="ew", padx=6)
+        adj.grid_columnconfigure(1, weight=1)
+
+    def _build_rail_ca(self, rail):
+        self._video_step(rail, "a sessile drop: dark drop on a dark sample, bright background")
+        self._frame_step(rail, "the frame to measure")
+        s = rail.add("measure", "Measure the angle", "Auto finds the baseline, the edge and the angle")
+        self._step_btn(s.body, "⚡  Auto: find the contact angle", self.auto_contact_angle, "CA")
+        r = tk.Frame(s.body, bg=th.WHITE); r.pack(fill=tk.X, pady=(4, 0))
+        th.label(r, "Fit", th.SZ["body"], color=th.INK_SOFT).pack(side=tk.LEFT)
+        ctk.CTkOptionMenu(r, variable=self.fit_method, values=list(cca.METHODS), height=32, corner_radius=16,
+                          fg_color=th.PARCHMENT, button_color=th.SAND, button_hover_color=th.TODO, text_color=th.INK,
+                          dropdown_fg_color=th.WHITE, dropdown_text_color=th.INK, font=th.F()).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(8, 0))
+        self.lbl_fit_info = th.LLabel(s.body, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w",
+                                      justify="left", wraplength=250)
+        self.lbl_fit_info.pack(fill=tk.X, pady=(4, 0))
+        self.fit_method.trace_add("write", lambda *a: self.lbl_fit_info.configure(text=cca.METHOD_INFO.get(self.fit_method.get(), "")))
+        self.lbl_fit_info.configure(text=cca.METHOD_INFO.get(self.fit_method.get(), ""))
+        cr = self._fold(s.body, "Crop first (other things in the picture)", th.WHITE)
+        self._note(cr, "Drag a box around the drop on the video (with some of the sample below it), then:")
+        self._step_btn(cr, "✂  Crop", self.do_crop)
+        man = self._fold(s.body, "By hand: baseline → drop → edge → fit → angle", th.WHITE)
+        self.btn_set_baseline = self._step_btn(man, "1  Baseline: click B1, B2", self.start_baseline)
+        self._step_btn(man, "2  Apply the baseline", self.apply_baseline)
+        self.btn_select_roi = self._step_btn(man, "3  Select the drop", self.start_roi_ca)
+        self._step_btn(man, "4  Find the edge", self.calc_drop_fit)
+        r = tk.Frame(man, bg=th.WHITE); r.pack(fill=tk.X, pady=2)
+        th.label(r, "edit points", th.SZ["small"], color=th.INK_SOFT).pack(side=tk.LEFT)
+        self.btn_pen = th.LButton(r, "✏", self.toggle_pen_mode, "on", height=30, width=40)
+        self.btn_pen.pack(side=tk.LEFT, padx=6)
+        self.btn_erase = th.LButton(r, "🧹", self.toggle_erase_mode, "quiet", height=30, width=40)
+        self.btn_erase.pack(side=tk.LEFT)
+        self._step_btn(man, "5  Fit the edge", self.fit_edge)
+        self._step_btn(man, "6  Calculate the angle", self.calc_contact_angle_final)
+        s = rail.add("more", "Every frame · compare fits", "the angle through the whole video", optional=True)
+        self._step_btn(s.body, "🎞  Contact angle of every frame …", self.open_video_ca_window)
+        self._step_btn(s.body, "⚖  Compare all fits on this frame", self.compare_all_fits)
+        self._save_step(rail)
+        rail.point_next()
+
+    def _build_rail_st(self, rail):
+        self._video_step(rail, "a pendant drop on a needle, bright background")
+        self._frame_step(rail, "a frame at 70–95 % of the time between two drops")
+        s = rail.add("crop", "Crop the drop", "a box with the needle entering from the top")
+        self._note(s.body, "Drag a box on the video around the drop and the lower part of the needle, then:")
+        self._step_btn(s.body, "✂  Crop", self.do_crop)
+        rot = self._fold(s.body, "Turn the drop to vertical (if the needle leans)", th.WHITE)
+        self.btn_select_drop_rot = self._step_btn(rot, "Select the drop", self.start_rotate_roi)
+        self._step_btn(rot, "Auto rotate", self.perform_auto_rotate)
+        self._step_btn(rot, "Reset", self.reset_rotate)
+        self.lbl_rot = th.LLabel(rot, text="Rotation angle: 0.0°", font=th.F(th.SZ["small"]), text_color=th.BLUE_INK, anchor="w")
+        self.lbl_rot.pack(fill=tk.X)
+        s = rail.add("setup", "Needle and liquid", "needle OD gives the scale; Δρ the density difference")
+        self.ent_needle_od = self._entry(s.body, "Needle OD (mm)", "1.239")
+        self.ent_drho = self._entry(s.body, "Δρ (kg/m³)", "997.0")
+        self._step_btn(s.body, "Scale from the needle width", self.auto_scale_needle)
+        hand = self._fold(s.body, "Scale by hand (2 points, or a box on the needle)", th.WHITE)
+        self.ent_real = self._entry(hand, "Real distance (mm)", "1.0", 70)
+        self.btn_set_2point = self._step_btn(hand, "Click 2 points", self.start_calib_manual)
+        self.btn_set_box = self._step_btn(hand, "Box on the needle", self.start_calib_box)
+        self._step_btn(hand, "Set the scale", self.calculate_final_scale)
+        ab = self._fold(s.body, "Two-diameter constants 1/H = a·S^b", th.WHITE)
+        self.cmb_const = ttk.Combobox(ab, state="readonly", values=["Exact fit (a 0.3136, b -2.636)", "Goy 2017 (a 0.345, b -2.5)", "Custom"])
+        self.cmb_const.current(0); self.cmb_const.pack(fill=tk.X, pady=2); self.cmb_const.bind("<<ComboboxSelected>>", self.on_const_preset)
+        self.ent_a = self._entry(ab, "a", "0.3136")
+        self.ent_b = self._entry(ab, "b", "-2.636")
+        s = rail.add("measure", "Measure the surface tension", "Young–Laplace fit of the whole profile")
+        self._step_btn(s.body, "Fit Young–Laplace profile", self.calc_yl_fit, "ST")
+        self._step_btn(s.body, "Two-diameter (DE, DS)", self.calc_st)
+        self._note(s.body, "The fit needs no scale (it reads the needle). The two-diameter method needs one (step 4).")
+        s = rail.add("batch", "Many videos → isotherm / CMC", "every drop of several videos, γ–ln c, CMC", optional=True)
+        self._step_btn(s.body, "📊  Batch pendant drop …", self.open_batch_window)
+        self._save_step(rail)
+        rail.point_next()
+
+    def _build_rail_sa(self, rail):
+        s = rail.add("video", "Open the video", "a drop on a tilting stage (DSA Camera records the table angle)")
+        self._step_btn(s.body, "📂  Open video …", self.load_video, "SA")
+        self._note(s.body, "The video opened here is analysed in the middle; 'Video …' there opens another one.")
+        s = rail.add("settings", "Settings", "contact line (ISO 19403-7) or brightness only")
+        self.v_sa_contact = tk.BooleanVar(value=True)
+        ctk.CTkSwitch(s.body, text="Track the contact line (ISO 19403-7: both points move 1 mm)",
+                      variable=self.v_sa_contact, font=th.F(th.SZ["small"]), text_color=th.INK,
+                      progress_color=th.MODES["SA"]["tile"]).pack(anchor="w", pady=4)
+        self._note(s.body, "Tilt, speed, crop and scale are at the top of the panel in the middle (Auto: the table log of "
+                           "DSA Camera, else the edge of the stage).")
+        self._step_btn(s.body, "These settings are right ✓", lambda: rail.done("settings", "contact line" if self.v_sa_contact.get() else "brightness only"))
+        s = rail.add("find", "Find the sliding angle", "the tilt at which the drop rolls off")
+        self._step_btn(s.body, "▶  Find the sliding angle", self._sa_run, "SA")
+        s = rail.add("many", "Several videos", "the same settings on each, one table", optional=True)
+        self._step_btn(s.body, "📚  Several videos …", lambda: self._sa_call("run_batch"))
+        s = rail.add("save", "Save the results", "table, plot, frame")
+        self._step_btn(s.body, "💾  Save this video's table (CSV) …", lambda: self._sa_call("save_csv"))
+        self._step_btn(s.body, "🖼  Save the plot (PNG) …", lambda: self._sa_call("save_plot"))
+        self._step_btn(s.body, "🖼  Save the frame (PNG) …", lambda: self._sa_call("save_frame"))
+        self._step_btn(s.body, "💾  Save the session (CSV) …", self.results_save)
+        rail.point_next()
+
+    def _sa_call(self, name):
+        self.open_sa_window()
+        getattr(self.sa_window, name)()
+
+    def _sa_run(self):
+        self.open_sa_window()
+        self.sa_window.v_contact.set(bool(self.v_sa_contact.get()))
+        self.sa_window.run()
+
+    def results_copy(self):
+        self.results.copy_current()
+        self.rails[self.method].done("save", "copied", go_next=False)
+
+    def results_save(self):
+        self.results.save_table()
+        self.rails[self.method].done("save", "saved", go_next=False)
+
+    def _frame_text(self):
+        return f"frame {self.current_frame_var.get()} · {self.current_time_var.get()}"
+
+    def _steps_video_loaded(self):
+        name = os.path.basename(self.video_path) if self.video_path else ""
+        for k, rail in self.rails.items():
+            for key in rail.order[1:]:
+                rail.reset(key)
+            rail.done("video", name)
+
+    def _steps_frame_moved(self):
+        for k in ("CA", "ST"):
+            rail = self.rails[k]
+            if rail.steps["frame"].state != "done":
+                rail.status("frame", self._frame_text())
+
+    def _steps_measured(self, kind):
+        rail = self.rails.get(kind)
+        if rail is None:
+            return
+        if "frame" in rail.steps and rail.steps["frame"].state != "done":
+            rail.done("frame", self._frame_text(), go_next=False)
+        for key in ("crop", "setup"):
+            if key in rail.steps and rail.steps[key].state != "done":
+                rail.done(key, None, go_next=False)
+        rail.done("measure", self.results.current["big"] if self.results.current else "done")
+
     def set_method(self, m):
-        """Show the controls of a method and its work area (sliding angle: its panel; the others: the picture)."""
+        """Show the steps of a method and its work area (sliding angle: its panel; the others: the two pictures)."""
         self.method = m
         mode = th.MODES[m]
-        if self.v_method.get() != mode["name"]:
-            self.v_method.set(mode["name"])
-        self.tile_mode.configure(text=mode["icon"], fg_color=mode["tile"])
-        for k, b in self.bars.items():
+        for k, b in self.tabs.items():
             if k == m:
-                b.pack(fill=tk.X)
+                b.configure(fg_color=th.MODES[k]["tile"], hover_color=th.MODES[k]["hover"])
             else:
-                b.pack_forget()
+                b.configure(fg_color="#2B4AA0", hover_color="#3557B5")
+        for k, r in self.rails.items():
+            if k == m:
+                r.pack(fill=tk.BOTH, expand=True)
+            else:
+                r.pack_forget()
+        self.rail_title.configure(text=f"{mode['name']}: steps")
+        self.tile_mode.configure(text=mode["icon"], fg_color=mode["tile"])
+        self.panel_tile.configure(text=mode["icon"], fg_color=mode["tile"])
         if m == "SA":
             self.open_sa_window()
         else:
             self._show_view("picture")
 
     def _show_view(self, name):
+        """The two pictures, or one whole-video panel across the middle."""
         for n, w in self.views.items():
-            if n != name:
+            if n != "picture" and n != name:
                 w.pack_forget()
-        self.views[name].pack(fill=tk.BOTH, expand=True)
-        # a whole-video panel has its own video viewer: the video card steps aside and gives it the room
         if name == "picture":
-            self.left.grid()
+            self.panel_area.pack_forget()
+            self.pics.pack(fill=tk.BOTH, expand=True)
+            if not self.cv_res.find_withtag("img"):
+                self.root.after(30, self.show_res)
         else:
-            self.left.grid_remove()
-        title = self.view_titles.get(name) or {"CA": "Contact angle", "ST": "Surface tension", "SA": "Sliding angle"}.get(self.method, "")
-        self.lbl_view.configure(text=title)
-        if name in ("picture", "sa"):
-            self.btn_back.pack_forget()
-        else:
-            self.btn_back.pack(side=tk.LEFT, padx=6)
-        if name == "picture":
-            self.btn_clear.pack(side=tk.RIGHT)
-        else:
-            self.btn_clear.pack_forget()
+            self.pics.pack_forget()
+            self.panel_area.pack(fill=tk.BOTH, expand=True)
+            self.views[name].pack(fill=tk.BOTH, expand=True)
+            self.lbl_view.configure(text=self.view_titles.get(name, ""))
+            if name == "sa":
+                self.btn_back.pack_forget()
+            else:
+                self.btn_back.pack(side=tk.LEFT, padx=6)
         self.current_view = name
-        if name == "picture" and not self.cv_res.find_withtag("img"):
-            self.root.after(30, self.show_res)
 
     def _set_panel(self, name, widget, title):
-        """Put a whole-video panel into the work area in place of an older one of the same kind."""
+        """Put a whole-video panel into the middle in place of an older one of the same kind."""
         old = self.views.get(name)
         if old is not None and old is not widget:
             try:
@@ -484,23 +616,23 @@ class DropYodApp:
 
     def _fold(self, parent, title, bg, open_=False):
         """A line that opens and closes the settings under it (needed only now and then). Returns their frame."""
-        holder = tk.Frame(parent, bg=bg); holder.pack(fill=tk.X, padx=10, pady=(2, 2))
+        holder = tk.Frame(parent, bg=bg); holder.pack(fill=tk.X, pady=(4, 0))
         body = tk.Frame(holder, bg=bg)
         state = {"open": open_}
-        btn = ctk.CTkButton(holder, text="", fg_color="transparent", hover_color=th.PARCHMENT, text_color=th.INK_SOFT,
-                            anchor="w", height=24, font=th.F(10, "bold"), corner_radius=8)
+        btn = ctk.CTkButton(holder, text="", fg_color="transparent", hover_color=th.PARCHMENT, text_color=th.BLUE_INK,
+                            anchor="w", height=26, font=th.F(th.SZ["small"], "bold"), corner_radius=8)
 
         def flip():
             state["open"] = not state["open"]
             btn.configure(text=("▾  " if state["open"] else "›  ") + title)
             if state["open"]:
-                body.pack(fill=tk.X, padx=8, pady=(0, 6))
+                body.pack(fill=tk.X, padx=6, pady=(0, 6))
             else:
                 body.pack_forget()
         btn.configure(text=("▾  " if open_ else "›  ") + title, command=flip)
         btn.pack(fill=tk.X)
         if open_:
-            body.pack(fill=tk.X, padx=8, pady=(0, 6))
+            body.pack(fill=tk.X, padx=6, pady=(0, 6))
         return body
 
     def _update_scale_label(self):
@@ -518,6 +650,7 @@ class DropYodApp:
         self.results.show(kind, big, sub, details, warnings, value=value, how=how,
                           video=os.path.basename(self.video_path) if self.video_path else "",
                           frame=self.current_frame_var.get(), t=self.current_time_var.get(), data=data)
+        self._steps_measured(kind)
 
     def report_sa(self, res, add=True):
         """A sliding angle from the sliding angle window to the Results column."""
@@ -549,6 +682,11 @@ class DropYodApp:
         self.results.show("SA" if ok else "SA_none", big, res["sa_method"], details, res["warnings"], value=big, how=how,
                           video=os.path.basename(res["path"]), frame=str(res["sa_frame"] + 1) if ok else "",
                           t=f"{res['t'][res['sa_frame']]:.2f} s" if ok else "", data=sa.batch_row(res["path"], res), add=add)
+        rail = self.rails["SA"]
+        rail.done("video", os.path.basename(res["path"]), go_next=False)       # the video the panel analysed
+        if rail.steps["settings"].state != "done":
+            rail.done("settings", "contact line" if res.get("contact") else "brightness only", go_next=False)
+        rail.done("find", big)
 
     def create_entry_slider(self, p, lbl, var, vmin, vmax, r):
         th.label(p, lbl, 10).grid(row=r, column=0, sticky="w")
@@ -600,6 +738,7 @@ class DropYodApp:
             self.total_frames = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT)); self.fps = self.cap.get(cv2.CAP_PROP_FPS) or 30
             self.sl_frame.config(to=max(0, self.total_frames-1)); self.sl_frame.set(0); self.set_frame(0)
             self.lbl_file.config(text=f"📄 {os.path.basename(path)}")
+            self._steps_video_loaded()
         except Exception as e: messagebox.showerror("Error", str(e))
 
     def get_previous_frames(self, idx, count):
@@ -625,6 +764,8 @@ class DropYodApp:
             self.original_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             self.update_view()
             self.update_time_display(frame_idx=frame_idx)
+            if hasattr(self, "rails"):
+                self._steps_frame_moved()
 
     def fmt_time(self, ms): s,ms=divmod(ms,1000); m,s=divmod(s,60); return f"{int(m):02}:{int(s):02}:{int(ms):03}"
     def parse_time_to_ms(self, text):
@@ -799,8 +940,10 @@ class DropYodApp:
         self.display_frame = img
         canvas_w, canvas_h = self.get_vid_canvas_size()
         h,w = img.shape[:2]; r = min(canvas_w/w, canvas_h/h); nw,nh = int(w*r), int(h*r); self.img_scale_left = r
+        self.vid_off = ((canvas_w - nw) // 2, (canvas_h - nh) // 2)      # the picture is centred in its panel
         tk_img = ImageTk.PhotoImage(image=Image.fromarray(cv2.resize(img,(nw,nh))))
-        self.cv_vid.delete("img"); self.cv_vid.create_image(0,0,image=tk_img, anchor=tk.NW, tags="img"); self.cv_vid.image = tk_img; self.draw_crop()
+        self.cv_vid.delete("img"); self.cv_vid.create_image(*self.vid_off, image=tk_img, anchor=tk.NW, tags="img"); self.cv_vid.image = tk_img
+        self.cv_vid.tag_lower("img"); self.draw_crop()
 
     def get_vid_canvas_size(self):
         canvas_w = max(1, self.cv_vid.winfo_width())
@@ -810,10 +953,7 @@ class DropYodApp:
         return canvas_w, canvas_h
 
     def on_vid_canvas_configure(self, event):
-        target_h = max(200, int(event.width * 3 / 4))
-        if abs(event.height - target_h) > 1:
-            self.cv_vid.configure(height=target_h)
-            return
+        # the video fills its panel (the picture keeps its shape inside it; the crop box is in canvas pixels)
         if self.original_frame is not None:
             self.update_view()
 
@@ -842,13 +982,17 @@ class DropYodApp:
 
     def do_crop(self):
         if self.display_frame is None or not self.crop_rect: return
-        x1,y1,x2,y2 = [int(v/self.img_scale_left) for v in self.crop_rect]
+        ox, oy = getattr(self, "vid_off", (0, 0))
+        cx1, cy1, cx2, cy2 = self.crop_rect
+        x1, y1, x2, y2 = [int(v / self.img_scale_left) for v in (cx1 - ox, cy1 - oy, cx2 - ox, cy2 - oy)]
         h,w = self.display_frame.shape[:2]; x1=max(0,x1); y1=max(0,y1); x2=min(w,x2); y2=min(h,y2)
         if x2-x1<5: return
         self.cropped_img = self.display_frame[y1:y2, x1:x2].copy()
         self.last_crop_box = (x1, y1, x2, y2)
         self.rotated_img = self.cropped_img.copy()
         self.clear_all()
+        if hasattr(self, "rails"):
+            self.rails["ST"].done("crop", f"{x2 - x1} × {y2 - y1} px", go_next=self.method == "ST")
 
     def clear_all(self):
         self.mode = "NONE"

@@ -20,6 +20,7 @@ import numpy as np
 from PIL import Image, ImageTk
 
 import dropyod_ca as cca
+import dropyod_theme as th
 import dropyod_sa as sa
 
 TRACK_METHODS = ("Polynomial", "Parabola", "Conic L/R", "Robust")
@@ -60,7 +61,7 @@ class SlidingAngleWindow(tk.Frame):
         top.pack(side=tk.TOP, fill=tk.X, padx=8, pady=6)
         r0 = tk.Frame(top, bg=bg); r0.pack(fill=tk.X)
         ttk.Button(r0, text="📂 Video …", command=self.pick_video).pack(side=tk.LEFT)
-        self.lbl_path = tk.Label(r0, text="", bg=bg, anchor="w", font=("Arial", 9, "bold"))
+        self.lbl_path = tk.Label(r0, text="", bg=bg, anchor="w", font=th.tkf("small", "bold"))
         self.lbl_path.pack(side=tk.LEFT, padx=8, fill=tk.X, expand=True)
 
         r1 = tk.Frame(top, bg=bg); r1.pack(fill=tk.X, pady=3)
@@ -145,7 +146,7 @@ class SlidingAngleWindow(tk.Frame):
         body = tk.PanedWindow(self, orient=tk.HORIZONTAL, sashwidth=4)
         body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=8)
         self.body = body
-        left = tk.Frame(body); body.add(left, width=720)
+        left = tk.Frame(body); body.add(left, width=th.PX(560))
         self.cv = tk.Canvas(left, bg="black", highlightthickness=0)
         self.cv.pack(fill=tk.BOTH, expand=True)
         self.cv.bind("<Configure>", lambda e: self.show_frame(self.cur))
@@ -162,7 +163,7 @@ class SlidingAngleWindow(tk.Frame):
         self.lbl_frame = tk.Label(nav, text="", width=26, anchor="w")
         self.lbl_frame.pack(side=tk.LEFT, padx=4)
         rbox = tk.Frame(body); body.add(rbox)
-        self.lbl_sa = tk.Label(rbox, text="Sliding angle: –", anchor="w", justify="left", font=("Arial", 15, "bold"),
+        self.lbl_sa = tk.Label(rbox, text="Sliding angle: –", anchor="w", justify="left", font=th.tkf(th.SZ["title"] + 4, "bold"),
                                fg="#00796B")
         self.lbl_sa.pack(side=tk.TOP, fill=tk.X, padx=4)
         self.lbl_sa_how = tk.Label(rbox, text="", anchor="w", justify="left", fg="#555", wraplength=720)
@@ -170,10 +171,10 @@ class SlidingAngleWindow(tk.Frame):
         right = tk.PanedWindow(rbox, orient=tk.VERTICAL, sashwidth=4)
         right.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
         self.plot_frame = tk.Frame(right)
-        right.add(self.plot_frame, height=430)
+        right.add(self.plot_frame, height=th.PX(430))
         sbox = tk.Frame(right)
         sy = ttk.Scrollbar(sbox, orient=tk.VERTICAL)
-        self.summary = tk.Text(sbox, height=10, wrap="word", font=("Consolas", 9), yscrollcommand=sy.set)
+        self.summary = tk.Text(sbox, height=10, wrap="word", font=th.tkf("small", mono=True), yscrollcommand=sy.set)
         sy.config(command=self.summary.yview)
         sy.pack(side=tk.RIGHT, fill=tk.Y)
         self.summary.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -500,7 +501,7 @@ class SlidingAngleWindow(tk.Frame):
         lines = sa.summary_lines(r)
         self.summary.insert(tk.END, "\n".join(lines))
         self.summary.tag_add("head", "1.0", "1.end")
-        self.summary.tag_config("head", font=("Consolas", 9, "bold"), foreground="#00796B")
+        self.summary.tag_config("head", font=th.tkf("small", "bold", True), foreground="#00796B")
         for k, s in enumerate(lines):
             if s.startswith("!"):
                 self.summary.tag_add("warn", "%d.0" % (k + 1), "%d.end" % (k + 1))
@@ -533,7 +534,7 @@ class SlidingAngleWindow(tk.Frame):
         r = self.res
         c = r.get("contact")
         rows = 3 if c else 2
-        fig = Figure(figsize=(7.4, 5.2), dpi=100, layout="constrained")
+        fig = Figure(figsize=(7.4, 5.2), dpi=th.fig_dpi(), layout="constrained")
         t = r["t"]
         f = r["fit"]
         gs = fig.add_gridspec(rows, 1, height_ratios=(2.0, 1.0, 1.4)[:rows])
