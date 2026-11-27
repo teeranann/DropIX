@@ -142,17 +142,22 @@ class ResultsPanel(ctk.CTkFrame):
             th.LButton(r2, t, cmd, "outline", height=28).grid(row=0, column=k, sticky="ew", padx=(0 if k == 0 else 4, 0))
             r2.grid_columnconfigure(k, weight=1, uniform="b")
         th.LButton(sess, "ⓘ  How it is calculated", self.show_methods, "quiet", height=28).pack(fill=tk.X, padx=12, pady=(0, 10))
+        self.series = None
         self.set_wide(False)
         self.clear()
 
     # ------------------------------------------------------------------ card
-    def set_wide(self, wide):
-        """Two columns (result and session | over time) or one (stacked)."""
-        if wide == self.wide:
+    def set_wide(self, wide, force=False):
+        """Two columns (result and session | over time) or one (stacked). Over time stays hidden until it has values."""
+        if wide == self.wide and not force:
             return
         self.wide = wide
         self.colA.grid_forget(); self.colB.grid_forget()
         body = self.body
+        if self.series is None:
+            body.grid_columnconfigure(1, weight=0, uniform="")
+            self.colA.grid(row=0, column=0, sticky="nsew")
+            return
         if wide:
             body.grid_columnconfigure(1, weight=1, uniform="c")
             self.colA.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
@@ -167,6 +172,7 @@ class ResultsPanel(ctk.CTkFrame):
         """Values against time of one whole-video analysis. curves: (label, y values, colour, marker); cols: table
         headings; rows: table rows (tuples)."""
         self.series = dict(kind=kind, title=title, cols=list(cols), rows=[list(r) for r in rows])
+        self.set_wide(bool(self.wide), force=True)          # the Over time card appears with its first values
         self.lbl_series.configure(text=title)
         self.series_hint.pack_forget()
         self.plot_box.pack(fill=tk.X, padx=8)
@@ -236,7 +242,9 @@ class ResultsPanel(ctk.CTkFrame):
 
     def _card(self, kind, big, sub, details, warnings):
         title, card, txt = KINDS.get(kind, KINDS["none"])
-        soft = "#E0F2FE" if txt == th.WHITE else th.INK_SOFT
+        if not th.CARD_SOLID and kind in th.MODES:            # a light tint with the number in the method's colour
+            card, txt = th.MODES[kind]["tint"], th.MODES[kind]["ink"]
+        soft = "#EEF2F7" if txt == th.WHITE else th.INK_SOFT
         self.card.configure(fg_color=card)
         self.tiles_box.configure(bg=card)
         for w in (self.lbl_kind, self.lbl_big, self.lbl_sub, self.lbl_more):

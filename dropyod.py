@@ -19,6 +19,8 @@ import dropyod_ca as cca
 import dropyod_theme as th
 from dropyod_steps import StepRail
 
+th.apply_look(th.saved_look())         # colours and font of the chosen look, before anything is built
+
 try: ctypes.windll.shcore.SetProcessDpiAwareness(1)
 except: pass
 
@@ -253,16 +255,23 @@ class DropYodApp:
 
         # === top bar: name + the three methods (each in its own colour) ===
         bar = tk.Frame(R, bg=th.BAR); bar.grid(row=0, column=0, columnspan=3, sticky="ew")
-        tk.Label(bar, text="DropYod", bg=th.BAR, fg=th.WHITE, font=(th._FAMILY[0], th.PT(22), "bold")).pack(side=tk.LEFT, padx=(20, 8), pady=10)
+        tk.Label(bar, text="DropYod", bg=th.BAR, fg=th.BAR_INK, font=(th._FAMILY[0], th.PT(18), "bold")).pack(side=tk.LEFT, padx=(18, 8), pady=8)
         tk.Label(bar, text="drop shape analysis", bg=th.BAR,
-                 fg="#BFDBFE", font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.LEFT, pady=(6, 0))
+                 fg=th.BAR_SOFT, font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.LEFT, pady=(4, 0))
+        # the look (colours and font), applied on the next start
+        self.v_look = tk.StringVar(value=th.LOOK[0])
+        ctk.CTkOptionMenu(bar, variable=self.v_look, values=list(th.LOOKS), command=self._change_look, width=96, height=26,
+                          corner_radius=13, fg_color=th.TAB_OFF, button_color=th.TAB_OFF, button_hover_color=th.TAB_OFF_HOVER,
+                          text_color=th.TAB_OFF_INK, font=th.F(th.SZ["small"]), bg_color=th.BAR,
+                          dropdown_fg_color=th.WHITE, dropdown_text_color=th.INK).pack(side=tk.RIGHT, padx=(4, 16))
+        tk.Label(bar, text="Look", bg=th.BAR, fg=th.BAR_SOFT, font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.RIGHT)
         self.tabs = {}
         for k in ("SA", "ST", "CA"):
             m = th.MODES[k]
-            b = ctk.CTkButton(bar, text=f"{m['icon']}  {m['name']}", command=lambda k=k: self.set_method(k), height=38,
-                              corner_radius=19, font=th.F(S["body"], "bold"), fg_color="#2B4AA0", hover_color="#3557B5",
-                              text_color=th.WHITE, bg_color=th.BAR, width=190)
-            b.pack(side=tk.RIGHT, padx=(0, 10), pady=10)
+            b = ctk.CTkButton(bar, text=f"{m['icon']}  {m['name']}", command=lambda k=k: self.set_method(k), height=30,
+                              corner_radius=15, font=th.F(S["body"], "bold"), fg_color=th.TAB_OFF, hover_color=th.TAB_OFF_HOVER,
+                              text_color=th.TAB_OFF_INK, bg_color=th.BAR, width=150)
+            b.pack(side=tk.RIGHT, padx=(0, 8), pady=8)
             self.tabs[k] = b
 
         # === left: the numbered steps of each method ===
@@ -290,7 +299,7 @@ class DropYodApp:
         vc = th.card(self.pics, th.WHITE, radius=16)
         vc.grid(row=0, column=0, sticky="nsew", pady=(0, 6))
         vh = tk.Frame(vc, bg=th.WHITE); vh.pack(fill=tk.X, padx=14, pady=(10, 4))
-        th.tile(vh, "▶", th.BAR, 28).pack(side=tk.LEFT)
+        th.tile(vh, "▶", th.INK, 22).pack(side=tk.LEFT)
         th.label(vh, "  Original video", S["title"], "bold").pack(side=tk.LEFT)
         self.lbl_file = th.LLabel(vh, text="  no video yet", font=th.F(S["small"]), text_color=th.INK_SOFT, anchor="w")
         self.lbl_file.pack(side=tk.LEFT, padx=6)
@@ -330,7 +339,7 @@ class DropYodApp:
         ac = th.card(self.pics, th.WHITE, radius=16)
         ac.grid(row=1, column=0, sticky="nsew", pady=(6, 0))
         ah = tk.Frame(ac, bg=th.WHITE); ah.pack(fill=tk.X, padx=14, pady=(10, 4))
-        self.tile_mode = th.tile(ah, "◔", th.MODES["CA"]["tile"], 28)
+        self.tile_mode = th.tile(ah, "◔", th.MODES["CA"]["tile"], 22)
         self.tile_mode.pack(side=tk.LEFT)
         th.label(ah, "  Analysed", S["title"], "bold").pack(side=tk.LEFT)
         
@@ -344,7 +353,7 @@ class DropYodApp:
         # a whole-video panel takes the whole middle
         self.panel_area = th.card(mid, th.WHITE, radius=16)
         ph = tk.Frame(self.panel_area, bg=th.WHITE); ph.pack(fill=tk.X, padx=14, pady=(10, 4))
-        self.panel_tile = th.tile(ph, "◔", th.MODES["CA"]["tile"], 28)
+        self.panel_tile = th.tile(ph, "◔", th.MODES["CA"]["tile"], 22)
         self.panel_tile.pack(side=tk.LEFT)
         self.lbl_view = th.LLabel(ph, text="", font=th.F(S["title"], "bold"), text_color=th.INK)
         self.lbl_view.pack(side=tk.LEFT, padx=10)
@@ -389,9 +398,9 @@ class DropYodApp:
     def _step_btn(self, parent, text, cmd, mode=None, kind="outline", **kw):
         if mode:
             m = th.MODES[mode]
-            b = th.LButton(parent, text, cmd, color=m["tile"], hover=m["hover"], height=34, **kw)
+            b = th.LButton(parent, text, cmd, color=m["tile"], hover=m["hover"], height=28, **kw)
         else:
-            b = th.LButton(parent, text, cmd, kind, height=28, **kw)
+            b = th.LButton(parent, text, cmd, kind, height=24, **kw)
         b.pack(fill=tk.X, pady=3)
         return b
 
@@ -593,15 +602,21 @@ class DropYodApp:
                 rail.done(key, None, go_next=False)
         rail.done("measure", self.results.current["big"] if self.results.current else "done")
 
+    def _change_look(self, name):
+        th.save_look(name)
+        if messagebox.askyesno("DropYod", "Restart DropYod now with the look '%s'? (Results not saved are lost.)" % name):
+            import sys
+            os.execv(sys.executable, [sys.executable] + sys.argv)
+
     def set_method(self, m):
         """Show the steps of a method and its work area (sliding angle: its panel; the others: the two pictures)."""
         self.method = m
         mode = th.MODES[m]
         for k, b in self.tabs.items():
             if k == m:
-                b.configure(fg_color=th.MODES[k]["tile"], hover_color=th.MODES[k]["hover"])
+                b.configure(fg_color=th.MODES[k]["tile"], hover_color=th.MODES[k]["hover"], text_color=th.WHITE)
             else:
-                b.configure(fg_color="#2B4AA0", hover_color="#3557B5")
+                b.configure(fg_color=th.TAB_OFF, hover_color=th.TAB_OFF_HOVER, text_color=th.TAB_OFF_INK)
         for k, r in self.rails.items():
             if k == m:
                 r.pack(fill=tk.BOTH, expand=True)

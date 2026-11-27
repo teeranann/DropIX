@@ -36,9 +36,74 @@ MODES = {
     "SA": dict(name="Sliding angle", tile="#22C55E", ink="#166534", tint="#DCFCE7", hover="#16A34A", icon="⟋"),
 }
 VIDEO_TINT = "#FFFFFF"
+CARD_SOLID = True          # result card filled with the method's colour (else a light tint with coloured text)
+
+# Looks to choose from (saved in ~/.dropyod_look; also DROPYOD_LOOK=<name>). Each sets the colours, the font and
+# whether the result card is filled.
+LOOKS = {
+    "Clean": dict(font="Segoe UI Variable Text", BAR="#FFFFFF", BAR_INK="#111827", BAR_SOFT="#6B7280",
+                  INK="#111827", INK_SOFT="#6B7280", CREAM="#F6F7F9", PARCHMENT="#F3F4F6", SAND="#E5E7EB",
+                  SAGE="#16A34A", TODO="#D1D5DB", BLUE="#4F46E5", BLUE_INK="#4338CA", CARD_SOLID=False,
+                  TAB_OFF="#F3F4F6", TAB_OFF_HOVER="#E5E7EB", TAB_OFF_INK="#374151",
+                  CA=("#3B82F6", "#1E40AF", "#EFF6FF", "#2563EB"), ST=("#F59E0B", "#92400E", "#FFFBEB", "#D97706"),
+                  SA=("#10B981", "#065F46", "#ECFDF5", "#059669")),
+    "Soft": dict(font="Roboto", BAR="#2F3B52", BAR_INK="#FFFFFF", BAR_SOFT="#C7D0E0",
+                 INK="#27303F", INK_SOFT="#6B7385", CREAM="#F4F2EE", PARCHMENT="#EFECE6", SAND="#E2DED6",
+                 SAGE="#4C9A73", TODO="#D6D1C8", BLUE="#3E6FA8", BLUE_INK="#2F5A8C", CARD_SOLID=True,
+                 TAB_OFF="#3B4963", TAB_OFF_HOVER="#46567A", TAB_OFF_INK="#FFFFFF",
+                 CA=("#4A8FC7", "#24527A", "#E8F1F8", "#3D7BAE"), ST=("#D4973B", "#7A4E12", "#FAF0DF", "#BD8430"),
+                 SA=("#4C9A73", "#255238", "#E6F2EB", "#3F8562")),
+    "Likit": dict(font="Sarabun", BAR="#1B2A4A", BAR_INK="#FFFFFF", BAR_SOFT="#C9A227",
+                  INK="#1B2A4A", INK_SOFT="#5C6370", CREAM="#FAF6EC", PARCHMENT="#F2ECDD", SAND="#E5DCC8",
+                  SAGE="#5B8C5A", TODO="#DDD3BE", BLUE="#1E88E5", BLUE_INK="#185FA5", CARD_SOLID=False,
+                  TAB_OFF="#283A61", TAB_OFF_HOVER="#33497A", TAB_OFF_INK="#FFFFFF",
+                  CA=("#1E88E5", "#0C447C", "#E3F0FB", "#1976D2"), ST=("#E0A100", "#633806", "#FFF6D6", "#C78F00"),
+                  SA=("#2E9D5B", "#173404", "#E4F4EA", "#26844C")),
+}
+LOOK = ["Clean"]
+BAR_INK, BAR_SOFT = "#111827", "#6B7280"
+TAB_OFF, TAB_OFF_HOVER, TAB_OFF_INK = "#F3F4F6", "#E5E7EB", "#374151"
+
+
+def saved_look():
+    import os
+    name = os.environ.get("DROPYOD_LOOK")
+    if not name:
+        try:
+            with open(os.path.join(os.path.expanduser("~"), ".dropyod_look"), encoding="utf-8") as fh:
+                name = fh.read().strip()
+        except OSError:
+            name = None
+    return name if name in LOOKS else "Clean"
+
+
+def save_look(name):
+    import os
+    with open(os.path.join(os.path.expanduser("~"), ".dropyod_look"), "w", encoding="utf-8") as fh:
+        fh.write(name)
+
+
+def apply_look(name):
+    """Set the colours and the font of a look (before the window is built)."""
+    g = globals()
+    L = LOOKS[name]
+    LOOK[0] = name
+    for k in ("BAR", "BAR_INK", "BAR_SOFT", "INK", "INK_SOFT", "CREAM", "PARCHMENT", "SAND", "SAGE", "TODO", "BLUE",
+              "BLUE_INK", "CARD_SOLID", "TAB_OFF", "TAB_OFF_HOVER", "TAB_OFF_INK"):
+        g[k] = L[k]
+    g["FONT"] = L["font"]
+    for m in ("CA", "ST", "SA"):
+        tile, ink, tint, hover = L[m]
+        MODES[m].update(tile=tile, ink=ink, tint=tint, hover=hover)
+    KINDS.update({"primary": (MODES["CA"]["ink"] if name == "Clean" else INK, "#000000", WHITE, INK),
+                  "outline": (WHITE, PARCHMENT, BLUE_INK, SAND), "quiet": ("transparent", PARCHMENT, INK, SAND),
+                  "waiting": (GOLD, "#D97706", INK, GOLD), "on": (SAGE, SAGE, WHITE, SAGE)})
+    PANEL_THEME.update({"bg_main": CREAM, "bg_vid": WHITE, "bg_tool": PARCHMENT, "bg_info": PARCHMENT,
+                        "bg_calib": PARCHMENT, "bg_st": MODES["ST"]["tint"], "bg_ca": MODES["CA"]["tint"],
+                        "bg_sa": MODES["SA"]["tint"], "accent": BLUE, "text_res": INK})
 
 # one font scale for the whole app (CustomTkinter sizes; ttk / tk widgets get the matching point sizes in setup)
-SZ = dict(number=32, title=17, body=14, small=12)
+SZ = dict(number=26, title=14, body=12, small=11)
 TK_BODY = 10              # tk points that look like SZ["body"] (set in setup for the screen)
 EFF = [1.5]               # the size of one design pixel on this screen (the layout is drawn for 1920 px wide)
 _TKPX = [2.0]             # tk pixels per point on this screen
@@ -74,7 +139,7 @@ def font_family(root=None):
         fams = set(tkfont.families(root))
     except Exception:
         return "Segoe UI"
-    for f in (FONT, "Noto Sans"):
+    for f in (FONT, "Segoe UI Variable Text", "Segoe UI"):
         if f in fams:
             return f
     return "TkDefaultFont"
@@ -100,14 +165,13 @@ def setup(root):
     global TK_BODY
     _FAMILY[0] = font_family(root)
     ctk.set_appearance_mode("light")
-    # the layout is made for a 1920-px-wide full screen: on a bigger screen (4K: 3840 px at 150 %) everything grows
-    # by the same factor, so the app looks the same and is not tiny
+    # sizes follow the Windows scale; enlarging to the screen width as well (x2 on 4K) made everything too big
     try:
         dpi = float(ctk.ScalingTracker.get_window_dpi_scaling(root))
     except Exception:
         dpi = 1.0
-    EFF[0] = max(dpi, root.winfo_screenwidth() / 1920.0)
-    ctk.set_widget_scaling(EFF[0] / dpi)
+    EFF[0] = dpi                       # the Windows scale (150 % here): CustomTkinter already uses it
+    ctk.set_widget_scaling(1.0)
     try:
         _TKPX[0] = float(root.tk.call("tk", "scaling"))
     except tk.TclError:
@@ -171,7 +235,7 @@ class LButton(ctk.CTkButton):
     """A Likit pill button that also understands the old calls of the main window: configure(style='Waiting.TButton')
     while it waits for clicks on the picture, configure(style='Accent.TButton') back, config(bg=, fg=) for toggles."""
 
-    def __init__(self, master, text="", command=None, kind="outline", height=30, width=0, font=None, color=None,
+    def __init__(self, master, text="", command=None, kind="outline", height=26, width=0, font=None, color=None,
                  hover=None, **kw):
         self.kind = kind
         fill, hover_, txt, border = KINDS[kind]
