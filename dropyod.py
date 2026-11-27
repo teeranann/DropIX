@@ -10,6 +10,8 @@ import tempfile
 import io
 import ctypes
 import csv
+import queue
+import threading
 from collections import deque
 import customtkinter as ctk
 import dropyod_pd as cpd
@@ -244,7 +246,8 @@ class DropYodApp:
         frame, compare fits, pendant batch) takes the whole middle — no pop-up windows."""
         th.setup(self.root)
         R = self.root
-        R.grid_columnconfigure(1, weight=1)
+        R.grid_columnconfigure(1, weight=0)
+        R.grid_columnconfigure(2, weight=1)
         R.grid_rowconfigure(1, weight=1)
         S = th.SZ
 
@@ -274,8 +277,10 @@ class DropYodApp:
         self._build_rail_sa(self.rails["SA"])
 
         # === middle: original video (top) and the picture being analysed (bottom) ===
-        mid = tk.Frame(R, bg=th.CREAM)
-        mid.grid(row=1, column=1, sticky="nsew", padx=6, pady=12)
+        mid = self.mid = tk.Frame(R, bg=th.CREAM, width=th.PX(760))
+        mid.grid(row=1, column=1, sticky="nsw", padx=6, pady=12)
+        mid.grid_propagate(False); mid.pack_propagate(False)
+        self.video_aspect = 4 / 3.0
         self.pics = tk.Frame(mid, bg=th.CREAM)
         self.pics.grid_columnconfigure(0, weight=1)
         self.pics.grid_rowconfigure(0, weight=1, uniform="p")
@@ -353,10 +358,29 @@ class DropYodApp:
         from dropyod_results import ResultsPanel
         self.results = ResultsPanel(R, on_copy_image=self.copy_image_clip, on_save_png=self.save_png,
                                     on_append_csv=self.append_csv, methods_text=METHODS_TEXT, width=340)
-        self.results.grid(row=1, column=2, sticky="nse", padx=(6, 14), pady=12)
+        self.results.grid(row=1, column=2, sticky="nsew", padx=(6, 14), pady=12)
         self.method = None
         self.set_method("CA")
         self._update_scale_label()
+        R.after(200, self._fit_middle)
+
+    def _fit_middle(self):
+        """Width of the middle: just wide enough for the two pictures (stacked) at the shape of the video, so there is no
+        empty band beside them; a whole-video panel gets more room. The results column takes the rest."""
+        try:
+            self.root.update_idletasks()
+            h = self.mid.winfo_height()
+            if h < 100:
+                h = self.root.winfo_height() - th.PX(90)
+            if getattr(self, "current_view", "picture") == "picture":
+                img_h = h / 2.0 - th.PX(118)          # each picture: half the height less its title and player rows
+                w = img_h * self.video_aspect + th.PX(64)
+                w = max(th.PX(520), min(w, self.root.winfo_width() * 0.5))
+            else:
+                w = max(th.PX(760), self.root.winfo_width() - self.rail_box.winfo_width() - th.PX(560))
+            self.mid.configure(width=int(w))
+        except tk.TclError:
+            pass
 
     # ------------------------------------------------------------------ the steps of each method
     def _step_btn(self, parent, text, cmd, mode=None, kind="outline", **kw):
@@ -487,6 +511,15 @@ class DropYodApp:
         self._step_btn(s.body, "Fit Young–Laplace profile", self.calc_yl_fit, "ST")
         self._step_btn(s.body, "Two-diameter (DE, DS)", self.calc_st)
         self._note(s.body, "The fit needs no scale (it reads the needle). The two-diameter method needs one (step 4).")
+        s = rail.add("every", "Every frame: γ over time", "dynamic surface tension: the fit on every frame",
+                     optional=True)
+        self._note(s.body, "The crop and turn of step 3 are used on every frame. Frames without a whole drop (it has "
+                           "just fallen) are left out.")
+        self.ent_st_every = self._entry(s.body, "every n-th frame", "1", 70)
+        self.btn_st_every = self._step_btn(s.body, "🎞  Surface tension of every frame", self.st_every_frame)
+        self._step_btn(s.body, "■  Stop", lambda: setattr(self, "_st_stop", True))
+        self.lbl_st_every = th.LLabel(s.body, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w")
+        self.lbl_st_every.pack(fill=tk.X)
         s = rail.add("batch", "Many videos → isotherm / CMC", "every drop of several videos, γ–ln c, CMC", optional=True)
         self._step_btn(s.body, "📊  Batch pendant drop …", self.open_batch_window)
         self._save_step(rail)
@@ -589,11 +622,15 @@ class DropYodApp:
         if name == "picture":
             self.panel_area.pack_forget()
             self.pics.pack(fill=tk.BOTH, expand=True)
+            self.current_view = name
+            self._fit_middle()
             if not self.cv_res.find_withtag("img"):
                 self.root.after(30, self.show_res)
         else:
             self.pics.pack_forget()
             self.panel_area.pack(fill=tk.BOTH, expand=True)
+            self.current_view = name
+            self._fit_middle()
             self.views[name].pack(fill=tk.BOTH, expand=True)
             self.lbl_view.configure(text=self.view_titles.get(name, ""))
             if name == "sa":
@@ -652,6 +689,125 @@ class DropYodApp:
                           frame=self.current_frame_var.get(), t=self.current_time_var.get(), data=data)
         self._steps_measured(kind)
 
+    # ------------------------------------------------------------------ values over time -> Results
+    def series_ca(self, records, video=None):
+        """Contact angle of every frame -> the Over time card."""
+        ok = [r for r in records if r.get("ok")]
+        if not ok or not hasattr(self, "results"):
+            return
+        t = [r["t"] for r in ok]
+        f = lambda v: "" if v is None or not np.isfinite(v) else round(float(v), 2)
+        rows = [(r["frame"] + 1, round(r["t"], 3), f(r["left"]), f(r["right"]), f(r["mean"]),
+                 f(r.get("width_px")), f(r.get("height_px"))) for r in records]
+        name = os.path.basename(video or self.video_path or "")
+        self.results.show_series("CA", f"contact angle of every frame · {name}", "time / s", t,
+                                 [("left", [r["left"] for r in ok], th.MODES["CA"]["ink"], "."),
+                                  ("right", [r["right"] for r in ok], "#F97316", "."),
+                                  ("mean", [r["mean"] for r in ok], th.MODES["CA"]["tile"], "-")],
+                                 ["frame", "t (s)", "θ left", "θ right", "θ mean", "base px", "height px"], rows,
+                                 ylabel="θ / °")
+        a = np.array([r["mean"] for r in ok])
+        self._report("CA", f"{a.mean():.1f}°", f"every frame: {len(ok)} of {len(records)} frames, s.d. {a.std():.2f}°",
+                     [("first", f"{a[0]:.1f}°"), ("last", f"{a[-1]:.1f}°"), ("min / max", f"{a.min():.1f} / {a.max():.1f}°"),
+                      ("frames", f"{len(ok)} / {len(records)}")], value=f"{a.mean():.1f}° (mean of {len(ok)} frames)",
+                     how="every frame")
+        self.rails["CA"].done("more", f"{len(ok)} frames", go_next=False)
+
+    def series_st(self, records, title, xkey="t", xlabel="time / s"):
+        """Surface tension against time (every frame) or drop age (batch) -> the Over time card."""
+        ok = [r for r in records if r.get("ok", True) and np.isfinite(r.get("gamma", r.get("gamma_fit", np.nan)))]
+        if not ok or not hasattr(self, "results"):
+            return
+        g = lambda r: r.get("gamma", r.get("gamma_fit"))
+        x = [r[xkey] for r in ok]
+        rows = []
+        for r in records:
+            gv = g(r)
+            rows.append((r.get("frame", r.get("cycle_i", 0)) + 1, round(r[xkey], 3),
+                         "" if gv is None or not np.isfinite(gv) else round(gv, 2),
+                         "" if not np.isfinite(r.get("Bo", np.nan)) else round(r["Bo"], 4),
+                         "" if not np.isfinite(r.get("rms_px", np.nan)) else round(r["rms_px"], 2),
+                         r.get("note", "")))
+        self.results.show_series("ST", title, xlabel, x, [("γ", [g(r) for r in ok], th.MODES["ST"]["tile"], ".-")],
+                                 ["frame" if xkey == "t" else "drop", "t (s)" if xkey == "t" else "age (s)", "γ (mN/m)",
+                                  "Bo", "rms px", "note"], rows, ylabel="γ / mN m⁻¹")
+
+    def st_every_frame(self):
+        """Young–Laplace fit on every (n-th) frame of the video with the crop and turn of the main window: γ against
+        time (dynamic surface tension). Runs in the background; the result goes to the Results column."""
+        if not self.video_path or self.last_crop_box is None:
+            messagebox.showinfo("DropYod", "Open the video and crop the drop with the needle at the top first (step 3)")
+            return
+        if getattr(self, "_st_worker", None) is not None and self._st_worker.is_alive():
+            return
+        try:
+            every = max(1, int(float(self.ent_st_every.get() or 1)))
+            od = float(self.ent_needle_od.get())
+        except ValueError:
+            messagebox.showerror("DropYod", "Every n-th frame and the needle OD must be numbers"); return
+        drho, scale = self.get_drho(), self.scale_factor or None
+        crop, rot, path = self.last_crop_box, self.total_rotation, self.video_path
+        self._st_stop = False
+        self._st_q = queue.Queue()
+
+        def work():
+            cap = cv2.VideoCapture(path)
+            n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
+            fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+            recs, i = [], 0
+            x1, y1, x2, y2 = crop
+            while not self._st_stop:
+                okf, f = cap.read()
+                if not okf:
+                    break
+                if i % every == 0:
+                    g = cv2.cvtColor(f[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY)
+                    if abs(rot) > 1e-9:
+                        h, w = g.shape[:2]
+                        g = cv2.warpAffine(g, cv2.getRotationMatrix2D((w / 2, h / 2), rot, 1), (w, h), borderMode=cv2.BORDER_REPLICATE)
+                    rec = dict(frame=i, t=i / fps, ok=False, gamma=float("nan"), Bo=float("nan"), rms_px=float("nan"), note="")
+                    try:
+                        res, _prof = cpd.analyse_image(g, od, drho, px_per_mm=scale)
+                        rec.update(ok=bool(res["rms_px"] < 1.5), gamma=float(res["gamma_fit"]), Bo=float(res["Bo"]),
+                                   rms_px=float(res["rms_px"]), note="" if res["rms_px"] < 1.5 else "poor fit")
+                    except Exception as e:
+                        rec["note"] = str(e)[:60]
+                    recs.append(rec)
+                    self._st_q.put(("p", (i + 1) / n))
+                i += 1
+            cap.release()
+            self._st_q.put(("done", recs))
+
+        self.lbl_st_every.configure(text="working …")
+        self._st_worker = threading.Thread(target=work, daemon=True)
+        self._st_worker.start()
+        self.root.after(200, self._st_poll)
+
+    def _st_poll(self):
+        try:
+            while True:
+                m = self._st_q.get_nowait()
+                if m[0] == "p":
+                    self.lbl_st_every.configure(text="working … %d %%" % (100 * m[1]))
+                else:
+                    recs = m[1]
+                    ok = [r for r in recs if r["ok"]]
+                    self.lbl_st_every.configure(text="%d of %d frames fitted" % (len(ok), len(recs)))
+                    if ok:
+                        name = os.path.basename(self.video_path)
+                        self.series_st(recs, f"surface tension of every frame · {name}")
+                        gm = np.array([r["gamma"] for r in ok])
+                        self._report("ST", f"{gm.mean():.2f} mN/m", f"every frame: {len(ok)} of {len(recs)} frames, s.d. "
+                                     f"{gm.std():.2f} mN/m",
+                                     [("first", f"{gm[0]:.2f} mN/m"), ("last", f"{gm[-1]:.2f} mN/m"),
+                                      ("min / max", f"{gm.min():.2f} / {gm.max():.2f}"), ("frames", f"{len(ok)} / {len(recs)}")],
+                                     value=f"{gm.mean():.2f} mN/m (mean of {len(ok)} frames)", how="every frame")
+                        self.rails["ST"].done("every", f"{len(ok)} frames", go_next=False)
+                    return
+        except queue.Empty:
+            pass
+        self.root.after(200, self._st_poll)
+
     def report_sa(self, res, add=True):
         """A sliding angle from the sliding angle window to the Results column."""
         if not hasattr(self, "results"):
@@ -684,6 +840,29 @@ class DropYodApp:
                           t=f"{res['t'][res['sa_frame']]:.2f} s" if ok else "", data=sa.batch_row(res["path"], res), add=add)
         rail = self.rails["SA"]
         rail.done("video", os.path.basename(res["path"]), go_next=False)       # the video the panel analysed
+        if add:
+            fr = res["fit"]
+            rows = []
+            byf = {q["frame"]: q for q in c.get("recs", [])} if c else {}
+            for i in range(res["n"]):
+                q = byf.get(i)
+                fmt = lambda v: "" if v is None or not np.isfinite(v) else round(float(v), 2)
+                rows.append((i + 1, round(float(res["t"][i]), 3), fmt(res["theta"][i]),
+                             fmt(q["x_left"]) if q and q["ok"] else "", fmt(q["x_right"]) if q and q["ok"] else "",
+                             fmt(q["left"]) if q and q["ok"] else "", fmt(q["right"]) if q and q["ok"] else ""))
+            curves = [("tilt", list(res["theta"]), th.MODES["SA"]["tile"], ".")]
+            if ok:
+                curves.append(("SA", [res["sa"]], th.BURGUNDY, "s"))
+            x = list(res["t"])
+            self.results.show_series("SA", f"tilt of every frame · {os.path.basename(res['path'])}", "time / s", x,
+                                     [curves[0]], ["frame", "t (s)", "tilt (°)", "x left px", "x right px", "θ left", "θ right"],
+                                     rows, ylabel="tilt / °")
+            if ok and self.results._series_fig is not None:
+                ax = self.results._series_fig.axes[0]
+                ax.axhline(res["sa"], color=th.BURGUNDY, lw=1, ls="--")
+                ax.axvline(res["t"][res["sa_frame"]], color=th.BURGUNDY, lw=1, ls="--")
+                ax.text(res["t"][res["sa_frame"]], res["sa"], f"  SA {res['sa']:.2f}°", color=th.BURGUNDY, fontsize=7, va="bottom")
+                self.results._series_fig.canvas.draw_idle()
         if rail.steps["settings"].state != "done":
             rail.done("settings", "contact line" if res.get("contact") else "brightness only", go_next=False)
         rail.done("find", big)
@@ -738,6 +917,10 @@ class DropYodApp:
             self.total_frames = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT)); self.fps = self.cap.get(cv2.CAP_PROP_FPS) or 30
             self.sl_frame.config(to=max(0, self.total_frames-1)); self.sl_frame.set(0); self.set_frame(0)
             self.lbl_file.config(text=f"📄 {os.path.basename(path)}")
+            vw, vh = self.cap.get(cv2.CAP_PROP_FRAME_WIDTH), self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+            if vw > 0 and vh > 0:
+                self.video_aspect = vw / vh
+                self._fit_middle()
             self._steps_video_loaded()
         except Exception as e: messagebox.showerror("Error", str(e))
 

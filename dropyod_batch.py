@@ -202,6 +202,12 @@ class BatchWindow(tk.Frame):
                 elif m[0] == "done":
                     self.btn_run.config(state=tk.NORMAL); self.btn_stop.config(state=tk.DISABLED); self.prog["value"] = 0
                     self.log("batch finished: %d drops fitted" % len(self.records))
+                    f = getattr(self.app, "series_st", None)
+                    if f is not None and self.records:
+                        try:
+                            f(self.records, "γ against drop age · %d drops" % len(self.records), "age_s", "drop age / s")
+                        except Exception as e:
+                            self.log("not sent to the main window: %s" % e)
         except queue.Empty:
             pass
         self.after(150, self._poll)

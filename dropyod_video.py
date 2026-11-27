@@ -300,6 +300,12 @@ class VideoCAWindow(tk.Frame):
     def _finish(self):
         self.btn_run.config(state=tk.NORMAL); self.btn_stop.config(state=tk.DISABLED)
         self.prog["value"] = 0
+        f = getattr(self.app, "series_ca", None)
+        if f is not None:
+            try:
+                f(self.records, self.path)          # θ against time to the Results column of the main window
+            except Exception as e:
+                self.log("not sent to the main window: %s" % e)
         self.tree.delete(*self.tree.get_children())            # again: frames that jump from their neighbours are marked
         for k, r in enumerate(self.records):
             self._insert(r, iid=str(k))

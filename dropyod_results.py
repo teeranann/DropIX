@@ -85,6 +85,32 @@ class ResultsPanel(ctk.CTkFrame):
         if on_append_csv:
             th.LButton(body, "Append this result to a CSV file …", on_append_csv, "quiet", height=28).pack(fill=tk.X, pady=(6, 0))
 
+        # values over time of the last whole-video analysis (every frame, sliding angle, batch)
+        ot = self.over_card = th.card(body, th.WHITE, radius=18)
+        ot.pack(fill=tk.X, pady=(12, 0))
+        oh = tk.Frame(ot, bg=th.WHITE); oh.pack(fill=tk.X, padx=14, pady=(10, 2))
+        th.label(oh, "Over time", th.SZ["title"], "bold").pack(side=tk.LEFT)
+        self.lbl_series = th.LLabel(oh, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w")
+        self.lbl_series.pack(side=tk.LEFT, padx=8)
+        self.series_hint = th.LLabel(ot, text="Every frame (contact angle or surface tension), a sliding angle, or a batch "
+                                              "puts its values against time here.", font=th.F(th.SZ["small"]),
+                                     text_color=th.INK_SOFT, anchor="w", justify="left", wraplength=500)
+        self.series_hint.pack(fill=tk.X, padx=14, pady=(0, 10))
+        self.plot_box = tk.Frame(ot, bg=th.WHITE, height=th.PX(250))
+        self.plot_box.pack_propagate(False)
+        tb = self.series_table_box = tk.Frame(ot, bg=th.WHITE)
+        self.stv = ttk.Treeview(tb, show="headings", height=7)
+        ssy = ttk.Scrollbar(tb, orient=tk.VERTICAL, command=self.stv.yview)
+        self.stv.configure(yscrollcommand=ssy.set)
+        ssy.pack(side=tk.RIGHT, fill=tk.Y)
+        self.stv.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.series_btns = tk.Frame(ot, bg=th.WHITE)
+        for k, (t, cmd) in enumerate((("Copy table", self.copy_series), ("Save CSV", self.save_series))):
+            th.LButton(self.series_btns, t, cmd, "outline", height=30).grid(row=0, column=k, sticky="ew", padx=(0 if k == 0 else 4, 0))
+            self.series_btns.grid_columnconfigure(k, weight=1, uniform="s")
+        self.series = None
+        self._series_fig = None
+
         sess = th.card(body, th.WHITE, radius=18)
         sess.pack(fill=tk.BOTH, expand=True, pady=(12, 0))
         sh = tk.Frame(sess, bg=th.WHITE); sh.pack(fill=tk.X, padx=14, pady=(10, 4))
@@ -113,6 +139,73 @@ class ResultsPanel(ctk.CTkFrame):
         self.clear()
 
     # ------------------------------------------------------------------ card
+    # ------------------------------------------------------------------ over time
+    def show_series(self, kind, title, xlabel, x, curves, cols, rows, ylabel=""):
+        """Values against time of one whole-video analysis. curves: (label, y values, colour, marker); cols: table
+        headings; rows: table rows (tuples)."""
+        self.series = dict(kind=kind, title=title, cols=list(cols), rows=[list(r) for r in rows])
+        self.lbl_series.configure(text=title)
+        self.series_hint.pack_forget()
+        self.plot_box.pack(fill=tk.X, padx=8)
+        self.series_table_box.pack(fill=tk.X, padx=12, pady=(6, 4))
+        self.series_btns.pack(fill=tk.X, padx=12, pady=(2, 10))
+        try:
+            import matplotlib
+            matplotlib.use("TkAgg")
+            from matplotlib.figure import Figure
+            from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+        except Exception:
+            return
+        for w in self.plot_box.winfo_children():
+            w.destroy()
+        fig = Figure(figsize=(5.2, 2.6), dpi=th.fig_dpi(), layout="constrained")
+        ax = fig.add_subplot(111)
+        for label, y, color, marker in curves:
+            ax.plot(x, y, marker, ms=3, color=color, label=label, lw=1.2)
+        ax.set_xlabel(xlabel, fontsize=8)
+        if ylabel:
+            ax.set_ylabel(ylabel, fontsize=8)
+        ax.tick_params(labelsize=7)
+        ax.ticklabel_format(axis="y", useOffset=False)      # 71.81, not +7.181e1 and 0.008
+        ax.grid(alpha=0.25)
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(False)
+        if len(curves) > 1:
+            ax.legend(fontsize=7, frameon=False)
+        self._series_fig = fig
+        cv = FigureCanvasTkAgg(fig, master=self.plot_box)
+        cv.draw()
+        cv.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+        self.stv.configure(columns=[str(k) for k in range(len(cols))])
+        for k, c in enumerate(cols):
+            self.stv.heading(str(k), text=c)
+            self.stv.column(str(k), width=th.PX(70), anchor="center", stretch=True)
+        self.stv.delete(*self.stv.get_children())
+        for r in rows:
+            self.stv.insert("", tk.END, values=["" if v is None else v for v in r])
+
+    def _series_text(self):
+        s = self.series
+        return "\n".join(["\t".join(s["cols"])] + ["\t".join("" if v is None else str(v) for v in r) for r in s["rows"]])
+
+    def copy_series(self):
+        if not self.series:
+            return
+        self.clipboard_clear()
+        self.clipboard_append(self._series_text())
+
+    def save_series(self):
+        if not self.series:
+            return
+        f = filedialog.asksaveasfilename(parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv")],
+                                         initialfile="dropyod_over_time_%s.csv" % time.strftime("%Y%m%d"))
+        if f:
+            with open(f, "w", newline="", encoding="utf-8-sig") as fh:
+                w = csv.writer(fh)
+                w.writerow(["# " + self.series["title"]])
+                w.writerow(self.series["cols"])
+                w.writerows(self.series["rows"])
+
     def clear(self, text="Open a video, choose a method at the top and run it."):
         """Empty card (the session list is kept)."""
         self.current = None

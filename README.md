@@ -33,8 +33,13 @@ Full screen, four panels, one bright colour per method (contact angle sky, surfa
   - Sliding angle: open video → settings → find the sliding angle → several videos (optional) → save.
 - **Middle:** the original video with the player (top) and the analysed picture with the fit (bottom). A whole-video
   analysis (sliding angle, every frame, compare fits, pendant batch) takes the whole middle — no pop-up windows.
+- **Width:** the middle is just wide enough for the two pictures at the video's shape; the results column takes the rest.
 - **Right:** the result card in the method's colour (the number large, stat tiles, warnings) and every result of the
   session, to copy or save as one CSV (`ca_*`, `st_*`, `sa_*` columns).
+- **Over time** (results column): plot and table of the last whole-video analysis — contact angle of every frame
+  (θ left / right / mean), surface tension of every frame (dynamic γ, new: Young–Laplace fit on every n-th frame with
+  the crop and turn), sliding angle (tilt of every frame and the contact points), pendant batch (γ against drop age).
+  Copy or save it as CSV.
 - **Sizes:** one font scale for the whole app, drawn for a 1920-px-wide screen and enlarged by the same factor on a
   bigger one (×2 on a 4K screen).
 - **Scale:** opening another video clears the scale of the last one. The sliding-angle part takes its 1 mm from the
