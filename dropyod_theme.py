@@ -25,6 +25,8 @@ WHITE = "#FFFFFF"         # cards
 PARCHMENT = "#F1F5F9"     # inputs, alternate surface
 SAND = "#E2E8F0"          # light fills (hover, scroll bars)
 LINE = "#94A3B8"          # borders of buttons, cards, inputs and tables: clearly visible
+RAD = 6                   # corner radius of cards, buttons and inputs (less round, as asked 27 Nov 2026)
+BW = 2                    # border width of buttons, cards and tiles (CustomTkinter units; 1 looked too thin)
 SAGE = "#22C55E"          # done / success
 TODO = "#CBD5E1"          # a step not reached yet
 BLUE = "#2563EB"          # links, outline buttons
@@ -204,7 +206,7 @@ def setup(root):
                 darkcolor=LINE, troughcolor=PARCHMENT, focuscolor=BLUE)
     s.configure("TFrame", background=CREAM)
     s.configure("TLabel", background=CREAM, foreground=INK)
-    s.configure("TButton", background=WHITE, foreground=INK, bordercolor=LINE, padding=(10, 5), relief="flat")
+    s.configure("TButton", background=WHITE, foreground=INK, bordercolor=LINE, padding=(10, 5), relief="solid", borderwidth=2)
     s.map("TButton", background=[("active", PARCHMENT), ("disabled", CREAM)], foreground=[("disabled", "#A8A39A")])
     for st in ("Accent.TButton", "Primary.TButton", "Big.TButton"):
         s.configure(st, background=INK, foreground=WHITE, bordercolor=INK)
@@ -213,8 +215,8 @@ def setup(root):
     s.configure("Outline.TButton", background=WHITE, foreground=BLUE_INK)
     s.configure("Waiting.TButton", background=GOLD, foreground=INK)
     s.map("Waiting.TButton", background=[("active", "#B38E1E")])
-    s.configure("TEntry", fieldbackground=WHITE, bordercolor=LINE, padding=4)
-    s.configure("TCombobox", fieldbackground=WHITE, background=WHITE, bordercolor=LINE, arrowcolor=INK, padding=3)
+    s.configure("TEntry", fieldbackground=WHITE, bordercolor=LINE, padding=4, borderwidth=2)
+    s.configure("TCombobox", fieldbackground=WHITE, background=WHITE, bordercolor=LINE, arrowcolor=INK, padding=3, borderwidth=2)
     s.map("TCombobox", fieldbackground=[("readonly", WHITE)])
     s.configure("Treeview", background=WHITE, fieldbackground=WHITE, foreground=INK, rowheight=PX(26), bordercolor=LINE,
                 font=(fam, TK_BODY))
@@ -259,15 +261,15 @@ class LButton(ctk.CTkButton):
                 bg = master.cget("fg_color") if isinstance(master, ctk.CTkBaseClass) else master.cget("bg")
             except Exception:
                 bg = CREAM
-        super().__init__(master, text=text, command=command, height=height, width=width, corner_radius=height // 2,
+        super().__init__(master, text=text, command=command, height=height, width=width, corner_radius=RAD,
                          fg_color=fill, hover_color=hover, text_color=txt, border_color=border,
-                         border_width=0 if kind in ("primary", "danger", "on") else 1,
+                         border_width=0 if kind in ("primary", "danger", "on") else BW,
                          font=font or F(SZ["body"], "bold" if kind == "primary" or color else "normal"), bg_color=bg, **kw)
 
     def set_kind(self, kind):
         fill, hover, txt, border = self._own if (self._own and kind == self.kind) else KINDS[kind]
         super().configure(fg_color=fill, hover_color=hover, text_color=txt, border_color=border,
-                          border_width=0 if kind in ("primary", "danger", "on", "waiting") else 1)
+                          border_width=0 if kind in ("primary", "danger", "on", "waiting") else BW)
 
     def configure(self, require_redraw=False, **kw):
         if "style" in kw:
@@ -300,8 +302,9 @@ class LLabel(ctk.CTkLabel):
     config = configure
 
 
-def card(master, tint=WHITE, radius=18, border=True, **kw):
-    return ctk.CTkFrame(master, fg_color=tint, corner_radius=radius, border_width=1 if border else 0,
+def card(master, tint=WHITE, radius=None, border=True, **kw):
+    radius = RAD if radius is None else radius
+    return ctk.CTkFrame(master, fg_color=tint, corner_radius=radius, border_width=BW if border else 0,
                         border_color=LINE, **kw)
 
 
@@ -311,12 +314,12 @@ def label(master, text="", size=11, weight="normal", color=INK, **kw):
 
 def tile(master, glyph, color, size=30):
     """The coloured rounded square with a mode glyph (as in the Likit home cards)."""
-    return ctk.CTkLabel(master, text=glyph, width=size, height=size, corner_radius=8, fg_color=color,
+    return ctk.CTkLabel(master, text=glyph, width=size, height=size, corner_radius=RAD - 2, fg_color=color,
                         text_color=WHITE, font=F(14, "bold"))
 
 
 def chip(master, text, fill=PARCHMENT, color=INK, dot=None, **kw):
     t = ("●  " + text) if dot else text
-    w = ctk.CTkLabel(master, text=t, fg_color=fill, text_color=color, corner_radius=11, height=22, font=F(10), **kw)
+    w = ctk.CTkLabel(master, text=t, fg_color=fill, text_color=color, corner_radius=RAD, height=22, font=F(10), **kw)
     w.configure(padx=8)
     return w

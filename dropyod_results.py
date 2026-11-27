@@ -53,7 +53,7 @@ class ResultsPanel(ctk.CTkFrame):
         self.current = None
 
         th.label(self.colA, "Results", th.SZ["title"], "bold").pack(anchor="w", padx=4, pady=(0, 6))
-        self.card = th.card(self.colA, KINDS["none"][2], radius=18, border=True)
+        self.card = th.card(self.colA, KINDS["none"][2], border=True)
         self.card.pack(fill=tk.X)
         self.lbl_kind = th.LLabel(self.card, text="", font=th.F(th.SZ["body"], "bold"), anchor="w")
         self.lbl_kind.pack(fill=tk.X, padx=16, pady=(12, 0))
@@ -64,7 +64,7 @@ class ResultsPanel(ctk.CTkFrame):
         self.tiles_box = tk.Frame(self.card)
         self.tiles = []
         for k in range(N_TILES):
-            t = ctk.CTkFrame(self.tiles_box, fg_color=th.WHITE, corner_radius=12, border_width=1, border_color=th.LINE)
+            t = ctk.CTkFrame(self.tiles_box, fg_color=th.WHITE, corner_radius=th.RAD, border_width=th.BW, border_color=th.LINE)
             v = th.LLabel(t, text="", font=th.F(th.SZ["body"] + 2, "bold"), anchor="w", text_color=th.INK)
             v.pack(fill=tk.X, padx=10, pady=(6, 0))
             n = th.LLabel(t, text="", font=th.F(th.SZ["small"]), anchor="w", text_color=th.INK_SOFT)
@@ -76,7 +76,7 @@ class ResultsPanel(ctk.CTkFrame):
         self.lbl_more = th.LLabel(self.card, text="", font=th.F(th.SZ["small"]), anchor="w", justify="left", text_color=th.INK_SOFT,
                                   wraplength=250)
         self.lbl_warn = th.LLabel(self.colA, text="", font=th.F(th.SZ["small"]), anchor="w", justify="left", fg_color="#FEF3C7",
-                                  text_color="#92400E", corner_radius=12, wraplength=255)
+                                  text_color="#92400E", corner_radius=th.RAD, wraplength=255)
 
         self.actions = tk.Frame(self.colA, bg=th.CREAM)
         self.actions.pack(fill=tk.X, pady=(8, 0))
@@ -92,7 +92,7 @@ class ResultsPanel(ctk.CTkFrame):
             th.LButton(self.colA, "Append this result to a CSV file …", on_append_csv, "quiet", height=28).pack(fill=tk.X, pady=(6, 0))
 
         # values over time of the last whole-video analysis (every frame, sliding angle, batch)
-        ot = self.over_card = th.card(self.colB, th.WHITE, radius=18)
+        ot = self.over_card = th.card(self.colB, th.WHITE)
         ot.pack(fill=tk.BOTH, expand=True, pady=(0, 0))
         oh = tk.Frame(ot, bg=th.WHITE); oh.pack(fill=tk.X, padx=14, pady=(10, 2))
         th.label(oh, "Over time", th.SZ["title"], "bold").pack(side=tk.LEFT)
@@ -117,7 +117,7 @@ class ResultsPanel(ctk.CTkFrame):
         self.series = None
         self._series_fig = None
 
-        sess = th.card(self.colA, th.WHITE, radius=18)
+        sess = th.card(self.colA, th.WHITE)
         sess.pack(fill=tk.BOTH, expand=True, pady=(12, 0))
         sh = tk.Frame(sess, bg=th.WHITE); sh.pack(fill=tk.X, padx=14, pady=(10, 4))
         th.label(sh, "This session", th.SZ["title"], "bold").pack(side=tk.LEFT)

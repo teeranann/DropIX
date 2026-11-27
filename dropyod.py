@@ -261,7 +261,7 @@ class DropYodApp:
         # the look (colours and font), applied on the next start
         self.v_look = tk.StringVar(value=th.LOOK[0])
         ctk.CTkOptionMenu(bar, variable=self.v_look, values=list(th.LOOKS), command=self._change_look, width=96, height=26,
-                          corner_radius=13, fg_color=th.TAB_OFF, button_color=th.TAB_OFF, button_hover_color=th.TAB_OFF_HOVER,
+                          corner_radius=th.RAD, fg_color=th.TAB_OFF, button_color=th.TAB_OFF, button_hover_color=th.TAB_OFF_HOVER,
                           text_color=th.TAB_OFF_INK, font=th.F(th.SZ["small"]), bg_color=th.BAR,
                           dropdown_fg_color=th.WHITE, dropdown_text_color=th.INK).pack(side=tk.RIGHT, padx=(4, 16))
         tk.Label(bar, text="Look", bg=th.BAR, fg=th.BAR_SOFT, font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.RIGHT)
@@ -269,7 +269,7 @@ class DropYodApp:
         for k in ("SA", "ST", "CA"):
             m = th.MODES[k]
             b = ctk.CTkButton(bar, text=f"{m['icon']}  {m['name']}", command=lambda k=k: self.set_method(k), height=30,
-                              corner_radius=15, font=th.F(S["body"], "bold"), fg_color=th.TAB_OFF, hover_color=th.TAB_OFF_HOVER,
+                              corner_radius=th.RAD, font=th.F(S["body"], "bold"), fg_color=th.TAB_OFF, hover_color=th.TAB_OFF_HOVER,
                               text_color=th.TAB_OFF_INK, bg_color=th.BAR, width=150)
             b.pack(side=tk.RIGHT, padx=(0, 8), pady=8)
             self.tabs[k] = b
@@ -296,7 +296,7 @@ class DropYodApp:
         self.pics.grid_rowconfigure(1, weight=1, uniform="p")
         self.pics.pack(fill=tk.BOTH, expand=True)
 
-        vc = th.card(self.pics, th.WHITE, radius=16)
+        vc = th.card(self.pics, th.WHITE)
         vc.grid(row=0, column=0, sticky="nsew", pady=(0, 6))
         vh = tk.Frame(vc, bg=th.WHITE); vh.pack(fill=tk.X, padx=14, pady=(10, 4))
         th.tile(vh, "▶", th.INK, 22).pack(side=tk.LEFT)
@@ -336,7 +336,7 @@ class DropYodApp:
         self.cv_vid.bind("<B1-Motion>", self.on_vid_drag)
         self.cv_vid.bind("<ButtonRelease-1>", self.on_vid_release)
 
-        ac = th.card(self.pics, th.WHITE, radius=16)
+        ac = th.card(self.pics, th.WHITE)
         ac.grid(row=1, column=0, sticky="nsew", pady=(6, 0))
         ah = tk.Frame(ac, bg=th.WHITE); ah.pack(fill=tk.X, padx=14, pady=(10, 4))
         self.tile_mode = th.tile(ah, "◔", th.MODES["CA"]["tile"], 22)
@@ -351,7 +351,7 @@ class DropYodApp:
         self.cv_res.bind("<ButtonRelease-1>", self.on_res_release)
 
         # a whole-video panel takes the whole middle
-        self.panel_area = th.card(mid, th.WHITE, radius=16)
+        self.panel_area = th.card(mid, th.WHITE)
         ph = tk.Frame(self.panel_area, bg=th.WHITE); ph.pack(fill=tk.X, padx=14, pady=(10, 4))
         self.panel_tile = th.tile(ph, "◔", th.MODES["CA"]["tile"], 22)
         self.panel_tile.pack(side=tk.LEFT)
@@ -463,7 +463,7 @@ class DropYodApp:
         self._step_btn(s.body, "⚡  Auto", self.auto_contact_angle, "CA")
         r = tk.Frame(s.body, bg=th.WHITE); r.pack(fill=tk.X, pady=(4, 0))
         th.label(r, "Fit", th.SZ["body"], color=th.INK_SOFT).pack(side=tk.LEFT)
-        ctk.CTkOptionMenu(r, variable=self.fit_method, values=list(cca.METHODS), height=32, corner_radius=16,
+        ctk.CTkOptionMenu(r, variable=self.fit_method, values=list(cca.METHODS), height=28, corner_radius=th.RAD,
                           fg_color=th.PARCHMENT, button_color=th.SAND, button_hover_color=th.TODO, text_color=th.INK,
                           dropdown_fg_color=th.WHITE, dropdown_text_color=th.INK, font=th.F()).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(8, 0))
         self.lbl_fit_info = th.LLabel(s.body, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w",
@@ -673,7 +673,7 @@ class DropYodApp:
         body = tk.Frame(holder, bg=bg)
         state = {"open": open_}
         btn = ctk.CTkButton(holder, text="", fg_color="transparent", hover_color=th.PARCHMENT, text_color=th.BLUE_INK,
-                            anchor="w", height=26, font=th.F(th.SZ["small"], "bold"), corner_radius=8)
+                            anchor="w", height=26, font=th.F(th.SZ["small"], "bold"), corner_radius=th.RAD)
 
         def flip():
             state["open"] = not state["open"]
