@@ -1,0 +1,259 @@
+"""
+dropyod_results.py — the results column of the DropYod main window (Likit look)
+
+The latest result as a tinted card (the number large, how it was found, a few stat tiles, the other details,
+warnings) and the list of every result of this session (contact angle, surface tension, sliding angle), which can be
+copied or saved as CSV.
+
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
+"""
+import csv
+import os
+import time
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox
+
+import customtkinter as ctk
+
+import dropyod_theme as th
+
+KINDS = {                       # kind: (title, colour of the number, tint of the card) — the Likit mode tints
+    "CA": ("Contact angle", th.MODES["CA"]["ink"], th.MODES["CA"]["tint"]),
+    "ST": ("Surface tension", th.MODES["ST"]["ink"], th.MODES["ST"]["tint"]),
+    "SA": ("Sliding angle", th.MODES["SA"]["ink"], th.MODES["SA"]["tint"]),
+    "SA_none": ("Sliding angle", th.BURGUNDY, "#FBEAEA"),
+    "none": ("No result yet", th.INK_SOFT, th.PARCHMENT),
+}
+SESSION_COLS = (("n", "#", 26), ("kind", "", 34), ("value", "Result", 150), ("video", "Video", 160))
+# (how, frame and time are in the copied / saved table)
+N_TILES = 4
+SHORT = {"CA": "θ", "ST": "γ", "SA": "SA", "SA_none": "SA"}
+
+
+class ResultsPanel(ctk.CTkFrame):
+    """Right column. show() puts a result on the card and adds it to the session list."""
+
+    def __init__(self, master, on_copy_image=None, on_save_png=None, on_append_csv=None, methods_text="", width=430,
+                 **kw):
+        super().__init__(master, fg_color=th.CREAM, width=width, corner_radius=0)
+        self.pack_propagate(False)
+        # scrolls when a long result (several warnings) does not fit the window
+        body = self.body = ctk.CTkScrollableFrame(self, fg_color=th.CREAM, corner_radius=0,
+                                                  scrollbar_button_color=th.SAND)
+        body.pack(fill=tk.BOTH, expand=True)
+        self.methods_text = methods_text
+        self.rows = []                  # every result of the session: dict with the keys of SESSION_COLS + "data"
+        self.current = None
+
+        th.label(body, "Results", 17, "bold").pack(anchor="w", padx=4, pady=(0, 6))
+        self.card = th.card(body, KINDS["none"][2], radius=18, border=False)
+        self.card.pack(fill=tk.X)
+        self.lbl_kind = th.LLabel(self.card, text="", font=th.F(11), anchor="w")
+        self.lbl_kind.pack(fill=tk.X, padx=16, pady=(12, 0))
+        self.lbl_big = th.LLabel(self.card, text="", font=th.F(34, "bold"), anchor="w")
+        self.lbl_big.pack(fill=tk.X, padx=16)
+        self.lbl_sub = th.LLabel(self.card, text="", font=th.F(11), anchor="w", justify="left", wraplength=250)
+        self.lbl_sub.pack(fill=tk.X, padx=16, pady=(0, 10))
+        self.tiles_box = tk.Frame(self.card)
+        self.tiles = []
+        for k in range(N_TILES):
+            t = ctk.CTkFrame(self.tiles_box, fg_color=th.WHITE, corner_radius=12)
+            v = th.LLabel(t, text="", font=th.F(14, "bold"), anchor="w", text_color=th.INK)
+            v.pack(fill=tk.X, padx=10, pady=(6, 0))
+            n = th.LLabel(t, text="", font=th.F(10), anchor="w", text_color=th.INK_SOFT)
+            n.pack(fill=tk.X, padx=10, pady=(0, 6))
+            t.grid(row=k // 2, column=k % 2, sticky="ew", padx=(0 if k % 2 == 0 else 6, 0), pady=(0, 6))
+            self.tiles.append((t, v, n))
+        self.tiles_box.grid_columnconfigure(0, weight=1, uniform="t")
+        self.tiles_box.grid_columnconfigure(1, weight=1, uniform="t")
+        self.lbl_more = th.LLabel(self.card, text="", font=th.F(10), anchor="w", justify="left", text_color=th.INK_SOFT,
+                                  wraplength=250)
+        self.lbl_warn = th.LLabel(body, text="", font=th.F(10), anchor="w", justify="left", fg_color="#FAEEDA",
+                                  text_color="#633806", corner_radius=12, wraplength=255)
+
+        self.actions = tk.Frame(body, bg=th.CREAM)
+        self.actions.pack(fill=tk.X, pady=(8, 0))
+        btns = [("Copy result", self.copy_current)]
+        if on_copy_image:
+            btns.append(("Copy picture", on_copy_image))
+        if on_save_png:
+            btns.append(("Save picture", on_save_png))
+        for k, (t, cmd) in enumerate(btns):
+            th.LButton(self.actions, t, cmd, "outline", height=30).grid(row=0, column=k, sticky="ew", padx=(0 if k == 0 else 4, 0))
+            self.actions.grid_columnconfigure(k, weight=1, uniform="b")
+        if on_append_csv:
+            th.LButton(body, "Append this result to a CSV file …", on_append_csv, "quiet", height=28).pack(fill=tk.X, pady=(6, 0))
+
+        sess = th.card(body, th.WHITE, radius=18)
+        sess.pack(fill=tk.BOTH, expand=True, pady=(12, 0))
+        sh = tk.Frame(sess, bg=th.WHITE); sh.pack(fill=tk.X, padx=14, pady=(10, 4))
+        th.label(sh, "This session", 13, "bold").pack(side=tk.LEFT)
+        self.lbl_count = th.LLabel(sh, text="", font=th.F(10), text_color=th.INK_SOFT)
+        self.lbl_count.pack(side=tk.LEFT, padx=8)
+        box = tk.Frame(sess, bg=th.WHITE); box.pack(fill=tk.BOTH, expand=True, padx=12)
+        self.tv = ttk.Treeview(box, columns=[c[0] for c in SESSION_COLS], show="headings", height=9)
+        for key, name, wd in SESSION_COLS:
+            self.tv.heading(key, text=name)
+            self.tv.column(key, width=wd, anchor="w" if key in ("value", "video") else "center",
+                           stretch=key == "video")
+        for kind in ("CA", "ST", "SA", "SA_none"):
+            self.tv.tag_configure(kind, foreground=KINDS[kind][1])
+        sx = ttk.Scrollbar(box, orient=tk.HORIZONTAL, command=self.tv.xview)
+        self.tv.configure(xscrollcommand=sx.set)
+        sx.pack(side=tk.BOTTOM, fill=tk.X)
+        self.tv.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.tv.bind("<<TreeviewSelect>>", self._on_select)
+        r2 = tk.Frame(sess, bg=th.WHITE); r2.pack(fill=tk.X, padx=12, pady=(6, 4))
+        for k, (t, cmd) in enumerate((("Copy table", self.copy_table), ("Save CSV", self.save_table),
+                                      ("Clear", self.clear_table))):
+            th.LButton(r2, t, cmd, "outline", height=28).grid(row=0, column=k, sticky="ew", padx=(0 if k == 0 else 4, 0))
+            r2.grid_columnconfigure(k, weight=1, uniform="b")
+        th.LButton(sess, "ⓘ  How it is calculated", self.show_methods, "quiet", height=28).pack(fill=tk.X, padx=12, pady=(0, 10))
+        self.clear()
+
+    # ------------------------------------------------------------------ card
+    def clear(self, text="Open a video, choose a method at the top and run it."):
+        """Empty card (the session list is kept)."""
+        self.current = None
+        self._card("none", "–", text, [], [])
+
+    def _card(self, kind, big, sub, details, warnings):
+        title, fg, tint = KINDS.get(kind, KINDS["none"])
+        self.card.configure(fg_color=tint)
+        self.tiles_box.configure(bg=tint)
+        for w in (self.lbl_kind, self.lbl_big, self.lbl_sub, self.lbl_more):
+            w.configure(fg_color=tint)
+        self.lbl_kind.configure(text=title, text_color=fg)
+        self.lbl_big.configure(text=big, text_color=fg)
+        self.lbl_sub.configure(text=sub, text_color=fg)
+        tiles, more = details[:N_TILES], details[N_TILES:]
+        self.tiles_box.pack_forget()
+        self.lbl_more.pack_forget()
+        if tiles:
+            self.tiles_box.pack(fill=tk.X, padx=12, pady=(0, 6))
+        for k, (t, v, n) in enumerate(self.tiles):
+            if k < len(tiles):
+                v.configure(text=str(tiles[k][1]))
+                n.configure(text=str(tiles[k][0]))
+                t.grid()
+            else:
+                t.grid_remove()
+        if more:
+            self.lbl_more.configure(text="\n".join("%s:  %s" % kv for kv in more))
+            self.lbl_more.pack(fill=tk.X, padx=16, pady=(0, 12))
+        if warnings:
+            self.lbl_warn.configure(text="\n".join("⚠  " + w for w in warnings))
+            self.lbl_warn.pack(fill=tk.X, pady=(8, 0), ipady=6, after=self.card)
+        else:
+            self.lbl_warn.pack_forget()
+
+    def show(self, kind, big, sub="", details=(), warnings=(), value="", how="", video="", frame="", t="", data=None,
+             add=True):
+        """A result: kind CA / ST / SA / none; big: the number as text; sub: one line under it; details: (name, value)
+        pairs; warnings: strings. add: also a row of the session table (value, how, video, frame, t; data: the numbers
+        for the CSV)."""
+        self._card(kind, big, sub, list(details), list(warnings))
+        self.current = dict(kind=kind, big=big, sub=sub, details=list(details), warnings=list(warnings), value=value or big,
+                            how=how or sub, video=video, frame=frame, time=t, data=dict(data or {}),
+                            clock=time.strftime("%H:%M:%S"))
+        if add:
+            self.current["n"] = len(self.rows) + 1
+            self.rows.append(self.current)
+            self.tv.insert("", tk.END, iid=str(len(self.rows) - 1),
+                           values=[self.current["n"], SHORT.get(kind, ""), self.current["value"], video],
+                           tags=(kind,))
+            self.tv.see(str(len(self.rows) - 1))
+            self.lbl_count.configure(text="%d result%s" % (len(self.rows), "" if len(self.rows) == 1 else "s"))
+
+    def _on_select(self, _e=None):
+        sel = self.tv.selection()
+        if sel:
+            r = self.rows[int(sel[0])]
+            self.current = r
+            self._card(r["kind"], r["big"], r["sub"], r["details"], r["warnings"])
+
+    # ------------------------------------------------------------------ output
+    @staticmethod
+    def _text(r):
+        lines = ["%s: %s" % (KINDS.get(r["kind"], KINDS["none"])[0], r["big"])]
+        if r["sub"]:
+            lines.append(r["sub"])
+        lines += ["%s\t%s" % kv for kv in r["details"]]
+        lines += ["! " + w for w in r["warnings"]]
+        if r["video"]:
+            lines.append("video\t%s\tframe\t%s\ttime\t%s" % (r["video"], r["frame"], r["time"]))
+        return "\n".join(lines)
+
+    def copy_current(self):
+        if not self.current:
+            messagebox.showinfo("DropYod", "No result yet", parent=self); return
+        self.clipboard_clear()
+        self.clipboard_append(self._text(self.current))
+
+    BASE_FIELDS = ("n", "method", "result", "how", "video", "frame", "time", "clock")
+
+    def _data(self, r):
+        """The numbers of a result, named by method (ca_*, st_*, sa_*) so that different methods and the base columns
+        do not overwrite one another in one table."""
+        pre = r["kind"].split("_")[0].lower() + "_"
+        return {(k if k.startswith(pre) else pre + k): v for k, v in r["data"].items() if k != "video"}
+
+    def _table_fields(self):
+        keys = []
+        for r in self.rows:
+            for k in self._data(r):
+                if k not in keys:
+                    keys.append(k)
+        return list(self.BASE_FIELDS) + keys
+
+    def _table_rows(self):
+        for r in self.rows:
+            row = dict(n=r["n"], method=KINDS.get(r["kind"], KINDS["none"])[0], result=r["value"], how=r["how"],
+                       video=r["video"], frame=r["frame"], time=r["time"], clock=r["clock"])
+            row.update(self._data(r))
+            yield row
+
+    def copy_table(self):
+        if not self.rows:
+            messagebox.showinfo("DropYod", "No results yet", parent=self); return
+        f = self._table_fields()
+        lines = ["\t".join(f)] + ["\t".join(str(row.get(k, "")) for k in f) for row in self._table_rows()]
+        self.clipboard_clear()
+        self.clipboard_append("\n".join(lines))
+
+    def save_table(self):
+        if not self.rows:
+            messagebox.showinfo("DropYod", "No results yet", parent=self); return
+        f = filedialog.asksaveasfilename(parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv")],
+                                         initialfile="dropyod_session_%s.csv" % time.strftime("%Y%m%d"))
+        if not f:
+            return
+        self.write_table(f)
+
+    def write_table(self, f):
+        fields = self._table_fields()
+        with open(f, "w", newline="", encoding="utf-8-sig") as fh:
+            w = csv.DictWriter(fh, fieldnames=fields)
+            w.writeheader()
+            for row in self._table_rows():
+                w.writerow(row)
+
+    def clear_table(self):
+        if self.rows and not messagebox.askyesno("DropYod", "Remove the %d results of this session from the table?"
+                                                 % len(self.rows), parent=self):
+            return
+        self.rows = []
+        self.tv.delete(*self.tv.get_children())
+        self.lbl_count.configure(text="")
+
+    def show_methods(self):
+        w = tk.Toplevel(self)
+        w.title("DropYod — how it is calculated")
+        w.geometry("820x760")
+        t = tk.Text(w, wrap="none", font=("Consolas", 10))
+        sy = ttk.Scrollbar(w, orient=tk.VERTICAL, command=t.yview)
+        t.configure(yscrollcommand=sy.set)
+        sy.pack(side=tk.RIGHT, fill=tk.Y)
+        t.pack(fill=tk.BOTH, expand=True)
+        t.insert(tk.END, self.methods_text)
+        t.config(state=tk.DISABLED)

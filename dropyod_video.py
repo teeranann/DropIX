@@ -54,13 +54,12 @@ def draw_result(gray, r, scale=1.0):
     return im
 
 
-class VideoCAWindow(tk.Toplevel):
+class VideoCAWindow(tk.Frame):
     COLS = ("frame", "t", "left", "right", "mean", "base", "height", "volume", "note")
 
     def __init__(self, master, app=None, theme=None, path=None):
-        super().__init__(master)
-        self.title("DropYod — Contact angle of every frame (automatic)")
-        self.geometry("1500x900")
+        super().__init__(master, bg=(theme or {}).get("bg_main", "#FAF6EC"))
+        self.title_text = "Contact angle of every frame (automatic)"
         self.app = app
         self.theme = theme or {}
         self.path = path or (getattr(app, "video_path", None) if app is not None else None)
@@ -418,14 +417,14 @@ class VideoCAWindow(tk.Toplevel):
         self.log("frame %d: %s" % (rec["frame"] + 1, ("θ %.2f / %.2f°" % (r["left"], r["right"])) if r["ok"] else r["message"]))
 
 
-class CompareFitsWindow(tk.Toplevel):
+class CompareFitsWindow(tk.Frame):
     """Every fit on the same drop, side by side, with the recommended value (dropyod_ca.compare_methods)."""
 
-    def __init__(self, master, rows, summary, on_use=None, title="Compare all fits"):
-        super().__init__(master)
-        self.title("DropYod - " + title)
-        self.geometry("1100x480")
+    def __init__(self, master, rows, summary, on_use=None, title="Compare all fits", on_close=None):
+        super().__init__(master, bg="#FAF6EC")
+        self.title_text = title
         self.rows, self.summary, self.on_use = rows, summary, on_use
+        self.on_close = on_close
         top = ttk.Frame(self, padding=8)
         top.pack(fill=tk.BOTH, expand=True)
         best = summary.get("best")
@@ -462,7 +461,7 @@ class CompareFitsWindow(tk.Toplevel):
         if on_use is not None:
             ttk.Button(bar, text="Use the selected fit", command=self._use).pack(side=tk.LEFT)
         ttk.Button(bar, text="Copy table", command=self.copy).pack(side=tk.LEFT, padx=6)
-        ttk.Button(bar, text="Close", command=self.destroy).pack(side=tk.RIGHT)
+        ttk.Button(bar, text="Close", command=lambda: (self.on_close or self.destroy)()).pack(side=tk.RIGHT)
         self.tree.bind("<Double-1>", lambda e: self._use())
 
     def _use(self):

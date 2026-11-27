@@ -27,13 +27,12 @@ def conc_from_name(name):
     return float(m.group(1)) if m else float("nan")
 
 
-class BatchWindow(tk.Toplevel):
+class BatchWindow(tk.Frame):
     COLS = ("file", "conc", "status", "n", "gamma", "sd", "DE", "S")
 
     def __init__(self, master, app=None, theme=None):
-        super().__init__(master)
-        self.title("DropYod — Batch pendant drop (full Young–Laplace fit)")
-        self.geometry("1380x800")
+        super().__init__(master, bg=(theme or {}).get("bg_main", "#FAF6EC"))
+        self.title_text = "Batch pendant drop (full Young–Laplace fit)"
         self.app = app
         self.theme = theme or {}
         self.records = []        # per-drop dicts
@@ -398,6 +397,6 @@ class BatchWindow(tk.Toplevel):
 
 
 if __name__ == "__main__":
-    root = tk.Tk(); root.withdraw()
-    BatchWindow(root).protocol("WM_DELETE_WINDOW", root.destroy)
+    root = tk.Tk(); root.geometry("1380x800")
+    w = BatchWindow(root); w.pack(fill=tk.BOTH, expand=True); root.title("DropYod — " + w.title_text)
     root.mainloop()

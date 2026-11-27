@@ -21,6 +21,18 @@ successor of CASTA v2 (Contact Angle & Surface Tension Analyzer); everything CAS
     fraction of the drop time fitted → per-drop and per-video CSV → **γ–ln c isotherm, CMC,
     Γmax and A_min** (two straight lines with free slopes, points within 10 % of the CMC not fitted; Gibbs equation).
 
+## The window (27 November 2026)
+One window in the look of the Likit app (cream paper, navy ink, a tint for each method, pill buttons; CustomTkinter):
+- **Top:** the three methods: Contact angle · Surface tension · Sliding angle.
+- **Left:** the video, crop, scale, and image adjustments (folded away).
+- **Middle:** the picture being analysed with the controls of the method under it. Whole-video analyses open here in
+  place of the picture, not in pop-up windows: every frame, compare fits, the pendant-drop batch, the sliding angle
+  (the video card steps aside for them; "Back to the picture" returns).
+- **Right:** the result card (the number large, stat tiles, warnings) and every result of the session, to copy or
+  save as one CSV (`ca_*`, `st_*`, `sa_*` columns).
+- **Scale:** opening another video clears the scale of the last one. The sliding-angle part takes its 1 mm from the
+  video's own `_info.json` or drop volume.
+
 ## New in DropYod 1.0: sliding angle (25 November 2026)
 Method of Nongnual, Kaewpirom & Damnong, *ACS Omega* 2022, 7, 13178 (MATLAB `slidingangle.m` v2.2), in Python, with
 these additions. Engine `dropyod_sa.py` (no GUI), window `dropyod_slide.py`, tests `test_dropyod_sa.py`.

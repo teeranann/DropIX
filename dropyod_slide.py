@@ -25,11 +25,15 @@ import dropyod_sa as sa
 TRACK_METHODS = ("Polynomial", "Parabola", "Conic L/R", "Robust")
 
 
-class SlidingAngleWindow(tk.Toplevel):
-    def __init__(self, master, app=None, theme=None, path=None):
-        super().__init__(master)
-        self.title("DropYod — Sliding angle (tilting stage)")
-        self.geometry("1500x930")
+class SlidingAngleWindow(tk.Frame):
+    """The sliding angle panel. It is a frame: the main window shows it in its middle column (no pop-up); on its own,
+    pack it into a Tk root. on_close: called by the close button (default: destroy the panel)."""
+
+    def __init__(self, master, app=None, theme=None, path=None, on_close=None):
+        super().__init__(master, bg=(theme or {}).get("bg_main", "#FAF6EC"))
+        self.title_text = "Sliding angle (tilting stage)"
+        self.on_close = on_close
+        self.batch_view = None
         self.app = app
         self.theme = theme or {}
         self.path = path or (getattr(app, "video_path", None) if app is not None else None)
@@ -48,7 +52,6 @@ class SlidingAngleWindow(tk.Toplevel):
         self._build()
         self._open_video()
         self.after(120, self._poll)
-        self.protocol("WM_DELETE_WINDOW", self._close)
 
     # ------------------------------------------------------------------ UI
     def _build(self):
@@ -99,7 +102,10 @@ class SlidingAngleWindow(tk.Toplevel):
         self.lbl_crop.pack(side=tk.LEFT, padx=4)
 
         r3 = tk.Frame(top, bg=bg); r3.pack(fill=tk.X, pady=3)
-        sc = getattr(self.app, "scale_factor", None) if self.app is not None else None
+        # The scale is NOT taken from the main window: it stays there after another video is opened (a pendant drop
+        # at 200 px/mm made 1 mm 200 px here and hid the roll-off). Empty = _info.json or the drop volume of THIS video.
+        sc = None
+        self._scale_from_app = False
         rho = ""
         try:
             rho = self.app.ent_drho.get()
@@ -111,15 +117,15 @@ class SlidingAngleWindow(tk.Toplevel):
         for lbl, var, wd in (("Scale (px/mm)", self.v_scale, 9), ("γ (mN/m)", self.v_gamma, 7), ("ρ (kg/m³)", self.v_rho, 7)):
             tk.Label(r3, text=lbl, bg=bg).pack(side=tk.LEFT, padx=(4, 2))
             ttk.Entry(r3, textvariable=var, width=wd).pack(side=tk.LEFT)
-        self.lbl_scale = tk.Label(r3, text="(optional: empty = _info.json or the drop volume; 1 mm for ISO 19403-7, "
-                                           "Furmidge check)", bg=bg, fg="#666")
-        self.lbl_scale.pack(side=tk.LEFT, padx=6)
+        # buttons first: on a narrow screen the note beside the entries is cut, never the buttons
         self.btn_batch = ttk.Button(r3, text="📚 Several videos …", command=self.run_batch)
         self.btn_batch.pack(side=tk.RIGHT, padx=(4, 0))
-        self.btn_run = ttk.Button(r3, text="▶ Find the sliding angle", command=self.run)
+        self.btn_run = ttk.Button(r3, text="▶ Find the sliding angle", command=self.run, style="Primary.TButton")
         self.btn_run.pack(side=tk.RIGHT)
         self.btn_stop = ttk.Button(r3, text="■ Stop", command=self.stop, state=tk.DISABLED)
         self.btn_stop.pack(side=tk.RIGHT, padx=4)
+        self.lbl_scale = tk.Label(r3, text="(empty: _info.json or the drop volume)", bg=bg, fg="#666")
+        self.lbl_scale.pack(side=tk.LEFT, padx=6)
 
         out = tk.Frame(self); out.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=(0, 8))
         ttk.Button(out, text="💾 Save CSV", command=self.save_csv).pack(side=tk.LEFT)
@@ -138,6 +144,7 @@ class SlidingAngleWindow(tk.Toplevel):
 
         body = tk.PanedWindow(self, orient=tk.HORIZONTAL, sashwidth=4)
         body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=8)
+        self.body = body
         left = tk.Frame(body); body.add(left, width=720)
         self.cv = tk.Canvas(left, bg="black", highlightthickness=0)
         self.cv.pack(fill=tk.BOTH, expand=True)
@@ -197,6 +204,9 @@ class SlidingAngleWindow(tk.Toplevel):
             self.res = None
             self.roi = None
             self.lbl_crop.config(text="no crop")
+            if self._scale_from_app:            # that scale was for the video of the main window
+                self.v_scale.set("")
+                self._scale_from_app = False
             self.lbl_sa.config(text="Sliding angle: –", fg="#00796B")
             self.lbl_sa_how.config(text="")
             self.summary.delete("1.0", tk.END)
@@ -375,9 +385,9 @@ class SlidingAngleWindow(tk.Toplevel):
         ev = ["frame %d  (jump %.2f grey)" % (e["frame"] + 1, e["jump"]) for e in res["events"]]
         self.cmb_event.config(values=ev)
         self.v_event.set(ev[res["event"]] if res["event"] is not None else "")
+        self._hide_batch()
         self._refresh()
         self.go_slide()
-        self.lift()
 
     def run(self):
         if not self.path or not os.path.exists(self.path):
@@ -442,7 +452,10 @@ class SlidingAngleWindow(tk.Toplevel):
                 elif m[0] == "batch_done":
                     self._busy(False)
                     self.log("%d videos done" % len(m[1]))
-                    BatchTable(self, m[1])
+                    for _p, r_, _e in m[1]:
+                        if r_ is not None:
+                            self._to_main(r_)
+                    self._show_batch(m[1])
                 elif m[0] == "error":
                     self._busy(False)
                     self.log("error: " + m[1])
@@ -460,7 +473,17 @@ class SlidingAngleWindow(tk.Toplevel):
         self.v_event.set(ev[r["event"]] if r["event"] is not None else "")
         self._refresh()
         self.go_slide()
+        self._to_main(r)
         self.log("done in %.1f s (%d frames)" % (r["seconds"], r["n"]))
+
+    def _to_main(self, res):
+        """The sliding angle to the Results column of the main window (when there is one)."""
+        f = getattr(self.app, "report_sa", None)
+        if f is not None:
+            try:
+                f(res)
+            except Exception as e:          # the main window must not stop the analysis here
+                self.log("not sent to the main window: %s" % e)
 
     def on_event(self, _e=None):
         if self.res is None:
@@ -628,14 +651,30 @@ class SlidingAngleWindow(tk.Toplevel):
                 buf.tofile(f)               # works with Thai / non-ASCII folder names
                 self.log("saved " + f)
 
+    def _show_batch(self, results):
+        """The table of several videos in place of the video and plot (◀ back to them from the table)."""
+        if self.batch_view is not None:
+            self.batch_view.destroy()
+        self.body.pack_forget()
+        self.batch_view = BatchTable(self, results)
+        self.batch_view.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=8)
+
+    def _hide_batch(self):
+        if self.batch_view is not None and self.batch_view.winfo_ismapped():
+            self.batch_view.pack_forget()
+            self.body.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=8)
+
     def _close(self):
         self.stop_flag = True
         if self.cap is not None:
             self.cap.release()
-        self.destroy()
+        if self.on_close is not None:
+            self.on_close()
+        else:
+            self.destroy()
 
 
-class BatchTable(tk.Toplevel):
+class BatchTable(tk.Frame):
     """Sliding angles of several videos in one table. Double-click a row to see that video in the main window."""
     COLS = (("video", "Video", 250), ("sa_deg", "SA / °", 70), ("sa_method", "How", 420),
             ("iso_rolloff_deg", "ISO roll-off", 85), ("both_lines_move_deg", "Both move", 80),
@@ -644,17 +683,17 @@ class BatchTable(tk.Toplevel):
             ("px_per_mm", "px/mm", 65), ("warnings", "Warnings / error", 400))
 
     def __init__(self, win, results):
-        super().__init__(win)
+        super().__init__(win, bg=win.cget("bg"))
         self.win = win
         self.results = results
-        self.title("DropYod — Sliding angles of %d videos" % len(results))
-        self.geometry("1500x420")
-        bar = tk.Frame(self); bar.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=6)
+        self.title_text = "Sliding angles of %d videos" % len(results)
+        bar = tk.Frame(self, bg=win.cget("bg")); bar.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=6)
+        ttk.Button(bar, text="◀ Back to the video", command=win._hide_batch).pack(side=tk.LEFT, padx=(0, 8))
         ttk.Button(bar, text="💾 Save CSV", command=self.save).pack(side=tk.LEFT)
         ttk.Button(bar, text="📋 Copy table", command=self.copy).pack(side=tk.LEFT, padx=4)
-        tk.Label(bar, text="Double-click a row to see that video, its plot and its frames in the sliding angle window.",
-                 fg="#666").pack(side=tk.LEFT, padx=10)
-        box = tk.Frame(self); box.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=8, pady=(8, 0))
+        tk.Label(bar, text="Double-click a row to see that video, its plot and its frames.",
+                 fg="#5C6370", bg=win.cget("bg")).pack(side=tk.LEFT, padx=10)
+        box = tk.Frame(self, bg=win.cget("bg")); box.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=8, pady=(8, 0))
         self.tv = ttk.Treeview(box, columns=[c[0] for c in self.COLS], show="headings")
         for key, name, wd in self.COLS:
             self.tv.heading(key, text=name)
