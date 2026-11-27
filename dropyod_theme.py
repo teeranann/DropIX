@@ -23,7 +23,8 @@ GOLD_INK = "#92400E"
 CREAM = "#F1F6FD"         # ground (light sky; the old name is kept for the code that uses it)
 WHITE = "#FFFFFF"         # cards
 PARCHMENT = "#F1F5F9"     # inputs, alternate surface
-SAND = "#E2E8F0"          # hairlines
+SAND = "#E2E8F0"          # light fills (hover, scroll bars)
+LINE = "#94A3B8"          # borders of buttons, cards, inputs and tables: clearly visible
 SAGE = "#22C55E"          # done / success
 TODO = "#CBD5E1"          # a step not reached yet
 BLUE = "#2563EB"          # links, outline buttons
@@ -43,26 +44,26 @@ CARD_SOLID = True          # result card filled with the method's colour (else a
 LOOKS = {
     # the user's choice (27 Nov 2026): Roboto, the Coral colours. Amber is light: dark text on it ("on").
     "Coral": dict(font="Roboto", BAR="#0F766E", BAR_INK="#FFFFFF", BAR_SOFT="#99F6E4",
-                  INK="#1F2937", INK_SOFT="#6B7280", CREAM="#F4F9F8", PARCHMENT="#EEF5F4", SAND="#DCE7E5",
+                  INK="#1F2937", INK_SOFT="#6B7280", CREAM="#F4F9F8", PARCHMENT="#EEF5F4", SAND="#DCE7E5", LINE="#7FA8A2",
                   SAGE="#10B981", TODO="#D1D5DB", BLUE="#0F766E", BLUE_INK="#0F766E", CARD_SOLID=False,
                   TAB_OFF="#115E59", TAB_OFF_HOVER="#134E4A", TAB_OFF_INK="#FFFFFF",
                   CA=("#FB7185", "#881337", "#FFE4E6", "#F43F5E", "#FFFFFF"),
                   ST=("#FBBF24", "#713F12", "#FEF3C7", "#F59E0B", "#713F12"),
                   SA=("#38BDF8", "#075985", "#E0F2FE", "#0EA5E9", "#FFFFFF")),
     "Clean": dict(font="Segoe UI Variable Text", BAR="#FFFFFF", BAR_INK="#111827", BAR_SOFT="#6B7280",
-                  INK="#111827", INK_SOFT="#6B7280", CREAM="#F6F7F9", PARCHMENT="#F3F4F6", SAND="#E5E7EB",
+                  INK="#111827", INK_SOFT="#6B7280", CREAM="#F6F7F9", PARCHMENT="#F3F4F6", SAND="#E5E7EB", LINE="#9CA3AF",
                   SAGE="#16A34A", TODO="#D1D5DB", BLUE="#4F46E5", BLUE_INK="#4338CA", CARD_SOLID=False,
                   TAB_OFF="#F3F4F6", TAB_OFF_HOVER="#E5E7EB", TAB_OFF_INK="#374151",
                   CA=("#3B82F6", "#1E40AF", "#EFF6FF", "#2563EB"), ST=("#F59E0B", "#92400E", "#FFFBEB", "#D97706"),
                   SA=("#10B981", "#065F46", "#ECFDF5", "#059669")),
     "Soft": dict(font="Roboto", BAR="#2F3B52", BAR_INK="#FFFFFF", BAR_SOFT="#C7D0E0",
-                 INK="#27303F", INK_SOFT="#6B7385", CREAM="#F4F2EE", PARCHMENT="#EFECE6", SAND="#E2DED6",
+                 INK="#27303F", INK_SOFT="#6B7385", CREAM="#F4F2EE", PARCHMENT="#EFECE6", SAND="#E2DED6", LINE="#A8A29E",
                  SAGE="#4C9A73", TODO="#D6D1C8", BLUE="#3E6FA8", BLUE_INK="#2F5A8C", CARD_SOLID=True,
                  TAB_OFF="#3B4963", TAB_OFF_HOVER="#46567A", TAB_OFF_INK="#FFFFFF",
                  CA=("#4A8FC7", "#24527A", "#E8F1F8", "#3D7BAE"), ST=("#D4973B", "#7A4E12", "#FAF0DF", "#BD8430"),
                  SA=("#4C9A73", "#255238", "#E6F2EB", "#3F8562")),
     "Likit": dict(font="Sarabun", BAR="#1B2A4A", BAR_INK="#FFFFFF", BAR_SOFT="#C9A227",
-                  INK="#1B2A4A", INK_SOFT="#5C6370", CREAM="#FAF6EC", PARCHMENT="#F2ECDD", SAND="#E5DCC8",
+                  INK="#1B2A4A", INK_SOFT="#5C6370", CREAM="#FAF6EC", PARCHMENT="#F2ECDD", SAND="#E5DCC8", LINE="#B8A77F",
                   SAGE="#5B8C5A", TODO="#DDD3BE", BLUE="#1E88E5", BLUE_INK="#185FA5", CARD_SOLID=False,
                   TAB_OFF="#283A61", TAB_OFF_HOVER="#33497A", TAB_OFF_INK="#FFFFFF",
                   CA=("#1E88E5", "#0C447C", "#E3F0FB", "#1976D2"), ST=("#E0A100", "#633806", "#FFF6D6", "#C78F00"),
@@ -96,7 +97,7 @@ def apply_look(name):
     g = globals()
     L = LOOKS[name]
     LOOK[0] = name
-    for k in ("BAR", "BAR_INK", "BAR_SOFT", "INK", "INK_SOFT", "CREAM", "PARCHMENT", "SAND", "SAGE", "TODO", "BLUE",
+    for k in ("BAR", "BAR_INK", "BAR_SOFT", "INK", "INK_SOFT", "CREAM", "PARCHMENT", "SAND", "LINE", "SAGE", "TODO", "BLUE",
               "BLUE_INK", "CARD_SOLID", "TAB_OFF", "TAB_OFF_HOVER", "TAB_OFF_INK"):
         g[k] = L[k]
     g["FONT"] = L["font"]
@@ -105,7 +106,7 @@ def apply_look(name):
         on = L[m][4] if len(L[m]) > 4 else "#FFFFFF"       # text on the method's colour
         MODES[m].update(tile=tile, ink=ink, tint=tint, hover=hover, on=on)
     KINDS.update({"primary": (MODES["CA"]["ink"] if name == "Clean" else INK, "#000000", WHITE, INK),
-                  "outline": (WHITE, PARCHMENT, BLUE_INK, SAND), "quiet": ("transparent", PARCHMENT, INK, SAND),
+                  "outline": (WHITE, PARCHMENT, BLUE_INK, LINE), "quiet": ("transparent", PARCHMENT, INK, LINE),
                   "waiting": (GOLD, "#D97706", INK, GOLD), "on": (SAGE, SAGE, WHITE, SAGE)})
     PANEL_THEME.update({"bg_main": CREAM, "bg_vid": WHITE, "bg_tool": PARCHMENT, "bg_info": PARCHMENT,
                         "bg_calib": PARCHMENT, "bg_st": MODES["ST"]["tint"], "bg_ca": MODES["CA"]["tint"],
@@ -199,11 +200,11 @@ def setup(root):
         s.theme_use("clam")
     except tk.TclError:
         pass
-    s.configure(".", background=CREAM, foreground=INK, font=(fam, TK_BODY), bordercolor=SAND, lightcolor=CREAM,
-                darkcolor=SAND, troughcolor=PARCHMENT, focuscolor=BLUE)
+    s.configure(".", background=CREAM, foreground=INK, font=(fam, TK_BODY), bordercolor=LINE, lightcolor=CREAM,
+                darkcolor=LINE, troughcolor=PARCHMENT, focuscolor=BLUE)
     s.configure("TFrame", background=CREAM)
     s.configure("TLabel", background=CREAM, foreground=INK)
-    s.configure("TButton", background=WHITE, foreground=INK, bordercolor=SAND, padding=(10, 5), relief="flat")
+    s.configure("TButton", background=WHITE, foreground=INK, bordercolor=LINE, padding=(10, 5), relief="flat")
     s.map("TButton", background=[("active", PARCHMENT), ("disabled", CREAM)], foreground=[("disabled", "#A8A39A")])
     for st in ("Accent.TButton", "Primary.TButton", "Big.TButton"):
         s.configure(st, background=INK, foreground=WHITE, bordercolor=INK)
@@ -212,20 +213,20 @@ def setup(root):
     s.configure("Outline.TButton", background=WHITE, foreground=BLUE_INK)
     s.configure("Waiting.TButton", background=GOLD, foreground=INK)
     s.map("Waiting.TButton", background=[("active", "#B38E1E")])
-    s.configure("TEntry", fieldbackground=WHITE, bordercolor=SAND, padding=4)
-    s.configure("TCombobox", fieldbackground=WHITE, background=WHITE, bordercolor=SAND, arrowcolor=INK, padding=3)
+    s.configure("TEntry", fieldbackground=WHITE, bordercolor=LINE, padding=4)
+    s.configure("TCombobox", fieldbackground=WHITE, background=WHITE, bordercolor=LINE, arrowcolor=INK, padding=3)
     s.map("TCombobox", fieldbackground=[("readonly", WHITE)])
-    s.configure("Treeview", background=WHITE, fieldbackground=WHITE, foreground=INK, rowheight=PX(26), bordercolor=SAND,
+    s.configure("Treeview", background=WHITE, fieldbackground=WHITE, foreground=INK, rowheight=PX(26), bordercolor=LINE,
                 font=(fam, TK_BODY))
     s.configure("Treeview.Heading", background=PARCHMENT, foreground=INK_SOFT, relief="flat", font=(fam, TK_BODY, "bold"))
     s.map("Treeview", background=[("selected", "#DCE8F6")], foreground=[("selected", INK)])
     s.configure("Horizontal.TScale", background=CREAM, troughcolor=SAND)
-    s.configure("Horizontal.TProgressbar", background=SAGE, troughcolor=PARCHMENT, bordercolor=SAND)
+    s.configure("Horizontal.TProgressbar", background=SAGE, troughcolor=PARCHMENT, bordercolor=LINE)
     s.configure("TCheckbutton", background=CREAM, foreground=INK)
-    s.configure("TNotebook", background=CREAM, bordercolor=SAND)
+    s.configure("TNotebook", background=CREAM, bordercolor=LINE)
     s.configure("TNotebook.Tab", background=PARCHMENT, foreground=INK_SOFT, padding=(12, 4))
     s.map("TNotebook.Tab", background=[("selected", WHITE)], foreground=[("selected", INK)])
-    s.configure("TLabelframe", background=CREAM, bordercolor=SAND)
+    s.configure("TLabelframe", background=CREAM, bordercolor=LINE)
     s.configure("TLabelframe.Label", background=CREAM, foreground=INK_SOFT)
 
 
@@ -301,7 +302,7 @@ class LLabel(ctk.CTkLabel):
 
 def card(master, tint=WHITE, radius=18, border=True, **kw):
     return ctk.CTkFrame(master, fg_color=tint, corner_radius=radius, border_width=1 if border else 0,
-                        border_color=SAND, **kw)
+                        border_color=LINE, **kw)
 
 
 def label(master, text="", size=11, weight="normal", color=INK, **kw):

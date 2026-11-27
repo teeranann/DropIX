@@ -315,7 +315,7 @@ class DropYodApp:
         self.sl_frame.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=12)
         for var, total, w in ((self.current_frame_var, self.total_frame_var, 70), (self.current_time_var, self.total_time_var, 100)):
             ent = ctk.CTkEntry(pl, width=w, textvariable=var, font=th.F(S["small"]), justify="center", height=30,
-                               border_color=th.SAND, fg_color=th.PARCHMENT, text_color=th.INK)
+                               border_color=th.LINE, fg_color=th.PARCHMENT, text_color=th.INK)
             ent.pack(side=tk.LEFT)
             tk.Label(pl, text="/", bg=th.WHITE, fg=th.INK_SOFT).pack(side=tk.LEFT, padx=2)
             tk.Label(pl, textvariable=total, bg=th.WHITE, fg=th.INK_SOFT).pack(side=tk.LEFT, padx=(0, 12))
@@ -411,7 +411,7 @@ class DropYodApp:
     def _entry(self, parent, label, value, width=80):
         r = tk.Frame(parent, bg=th.WHITE); r.pack(fill=tk.X, pady=2)
         th.label(r, label, th.SZ["body"], color=th.INK_SOFT).pack(side=tk.LEFT)
-        e = ctk.CTkEntry(r, width=width, height=30, border_color=th.SAND, fg_color=th.PARCHMENT, text_color=th.INK,
+        e = ctk.CTkEntry(r, width=width, height=30, border_color=th.LINE, fg_color=th.PARCHMENT, text_color=th.INK,
                          font=th.F())
         e.insert(0, value); e.pack(side=tk.RIGHT)
         return e
@@ -887,7 +887,7 @@ class DropYodApp:
     def create_entry_slider(self, p, lbl, var, vmin, vmax, r):
         th.label(p, lbl, 10).grid(row=r, column=0, sticky="w")
         ttk.Scale(p, from_=vmin, to=vmax, variable=var, command=self._snap_int(var, self.on_live_adjust)).grid(row=r, column=1, sticky="ew", padx=6)
-        e = ctk.CTkEntry(p, textvariable=var, width=50, height=26, border_color=th.SAND, fg_color=th.WHITE, text_color=th.INK)
+        e = ctk.CTkEntry(p, textvariable=var, width=50, height=26, border_color=th.LINE, fg_color=th.WHITE, text_color=th.INK)
         e.grid(row=r, column=2, pady=2)
         e.bind("<Return>", lambda ev: self.update_view()); e.bind("<FocusOut>", lambda ev: self.update_view())
 

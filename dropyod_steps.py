@@ -19,7 +19,7 @@ class Step:
     def __init__(self, rail, n, key, title, hint="", optional=False):
         self.rail, self.n, self.key, self.title, self.optional = rail, n, key, title, optional
         self.state = "todo"
-        self.card = ctk.CTkFrame(rail.box, fg_color=th.WHITE, corner_radius=12, border_width=1, border_color=th.SAND)
+        self.card = ctk.CTkFrame(rail.box, fg_color=th.WHITE, corner_radius=12, border_width=1, border_color=th.LINE)
         self.card.pack(fill=tk.X, pady=(0, 8))
         head = tk.Frame(self.card, bg=th.WHITE, cursor="hand2")
         head.pack(fill=tk.X, padx=10, pady=(8, 6))
@@ -52,13 +52,13 @@ class Step:
         color = self.rail.color
         if state == "done":
             self.circle.configure(text="✓", fg_color=th.SAGE, text_color=th.WHITE)
-            self.card.configure(border_color=th.SAND)
+            self.card.configure(border_color=th.LINE)
         elif state == "current":
             self.circle.configure(text=str(self.n), fg_color=color, text_color=th.MODES[self.rail.mode].get("on", th.WHITE))
             self.card.configure(border_color=color)
         else:
             self.circle.configure(text=str(self.n), fg_color=th.TODO, text_color=th.INK)
-            self.card.configure(border_color=th.SAND)
+            self.card.configure(border_color=th.LINE)
         if status is not None:
             self.lbl_status.configure(text=status or self.hint)
 

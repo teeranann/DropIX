@@ -53,7 +53,7 @@ class ResultsPanel(ctk.CTkFrame):
         self.current = None
 
         th.label(self.colA, "Results", th.SZ["title"], "bold").pack(anchor="w", padx=4, pady=(0, 6))
-        self.card = th.card(self.colA, KINDS["none"][2], radius=18, border=False)
+        self.card = th.card(self.colA, KINDS["none"][2], radius=18, border=True)
         self.card.pack(fill=tk.X)
         self.lbl_kind = th.LLabel(self.card, text="", font=th.F(th.SZ["body"], "bold"), anchor="w")
         self.lbl_kind.pack(fill=tk.X, padx=16, pady=(12, 0))
@@ -64,7 +64,7 @@ class ResultsPanel(ctk.CTkFrame):
         self.tiles_box = tk.Frame(self.card)
         self.tiles = []
         for k in range(N_TILES):
-            t = ctk.CTkFrame(self.tiles_box, fg_color=th.WHITE, corner_radius=12)
+            t = ctk.CTkFrame(self.tiles_box, fg_color=th.WHITE, corner_radius=12, border_width=1, border_color=th.LINE)
             v = th.LLabel(t, text="", font=th.F(th.SZ["body"] + 2, "bold"), anchor="w", text_color=th.INK)
             v.pack(fill=tk.X, padx=10, pady=(6, 0))
             n = th.LLabel(t, text="", font=th.F(th.SZ["small"]), anchor="w", text_color=th.INK_SOFT)
