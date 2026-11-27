@@ -254,7 +254,7 @@ class DropYodApp:
         # === top bar: name + the three methods (each in its own colour) ===
         bar = tk.Frame(R, bg=th.BAR); bar.grid(row=0, column=0, columnspan=3, sticky="ew")
         tk.Label(bar, text="DropYod", bg=th.BAR, fg=th.WHITE, font=(th._FAMILY[0], th.PT(22), "bold")).pack(side=tk.LEFT, padx=(20, 8), pady=10)
-        tk.Label(bar, text="drop shape analysis · contact angle · surface tension · sliding angle", bg=th.BAR,
+        tk.Label(bar, text="drop shape analysis", bg=th.BAR,
                  fg="#BFDBFE", font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.LEFT, pady=(6, 0))
         self.tabs = {}
         for k in ("SA", "ST", "CA"):
@@ -333,7 +333,7 @@ class DropYodApp:
         self.tile_mode = th.tile(ah, "◔", th.MODES["CA"]["tile"], 28)
         self.tile_mode.pack(side=tk.LEFT)
         th.label(ah, "  Analysed", S["title"], "bold").pack(side=tk.LEFT)
-        th.label(ah, "  the cropped picture with the fit (drag here to place points)", S["small"], color=th.INK_SOFT).pack(side=tk.LEFT)
+        
         th.LButton(ah, "Clear marks", self.clear_all, "quiet", height=30, width=110).pack(side=tk.RIGHT)
         self.cv_res = tk.Canvas(ac, bg=th.PARCHMENT, highlightthickness=0, width=200, height=150)
         self.cv_res.pack(fill=tk.BOTH, expand=True, padx=14, pady=(0, 12))
@@ -379,6 +379,9 @@ class DropYodApp:
             else:
                 w = max(th.PX(760), self.root.winfo_width() - self.rail_box.winfo_width() - th.PX(560))
             self.mid.configure(width=int(w))
+            self.root.update_idletasks()
+            # the results column in two columns when it is wide enough
+            self.results.set_wide(self.results.winfo_width() > th.PX(760))
         except tk.TclError:
             pass
 
@@ -386,9 +389,9 @@ class DropYodApp:
     def _step_btn(self, parent, text, cmd, mode=None, kind="outline", **kw):
         if mode:
             m = th.MODES[mode]
-            b = th.LButton(parent, text, cmd, color=m["tile"], hover=m["hover"], height=38, **kw)
+            b = th.LButton(parent, text, cmd, color=m["tile"], hover=m["hover"], height=34, **kw)
         else:
-            b = th.LButton(parent, text, cmd, kind, height=32, **kw)
+            b = th.LButton(parent, text, cmd, kind, height=28, **kw)
         b.pack(fill=tk.X, pady=3)
         return b
 
@@ -407,7 +410,7 @@ class DropYodApp:
     def _video_step(self, rail, hint):
         s = rail.add("video", "Open the video", hint)
         self._step_btn(s.body, "📂  Open video …", self.load_video, rail.mode)
-        adj = self._fold(s.body, "Image adjustments (difficult pictures only)", th.WHITE)
+        adj = self._fold(s.body, "Image adjustments", th.WHITE)
         if not hasattr(self, "btn_binary"):
             self._build_adjustments(adj)
         else:
@@ -416,19 +419,19 @@ class DropYodApp:
 
     def _frame_step(self, rail, hint):
         s = rail.add("frame", "Pick the frame", hint)
-        self._note(s.body, "Move the slider under the video, or type the frame number there.")
+        self._note(s.body, "Slider under the video.")
         r = tk.Frame(s.body, bg=th.WHITE); r.pack(fill=tk.X)
         th.LButton(r, "‹ previous", lambda: self.step_frame(-1), "quiet", height=30).pack(side=tk.LEFT, expand=True, fill=tk.X)
         th.LButton(r, "next ›", lambda: self.step_frame(1), "quiet", height=30).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(6, 0))
-        self._step_btn(s.body, "Use this frame ✓", lambda: rail.done("frame", self._frame_text()))
+        self._step_btn(s.body, "This frame ✓", lambda: rail.done("frame", self._frame_text()))
         return s
 
     def _save_step(self, rail):
-        s = rail.add("save", "Save the results", "copy, picture, CSV of the session")
-        self._step_btn(s.body, "📋  Copy the result", self.results_copy)
-        self._step_btn(s.body, "💾  Save the picture (PNG) …", self.save_png)
-        self._step_btn(s.body, "📑  Append to a CSV file …", self.append_csv)
-        self._step_btn(s.body, "💾  Save the session (CSV) …", self.results_save)
+        s = rail.add("save", "Save the results", "copy, picture, CSV")
+        self._step_btn(s.body, "📋  Copy result", self.results_copy)
+        self._step_btn(s.body, "💾  Picture (PNG) …", self.save_png)
+        self._step_btn(s.body, "📑  Append to CSV …", self.append_csv)
+        self._step_btn(s.body, "💾  Session (CSV) …", self.results_save)
         return s
 
     def _build_adjustments(self, adj):
@@ -445,10 +448,10 @@ class DropYodApp:
         adj.grid_columnconfigure(1, weight=1)
 
     def _build_rail_ca(self, rail):
-        self._video_step(rail, "a sessile drop: dark drop on a dark sample, bright background")
+        self._video_step(rail, "a drop sitting on the sample")
         self._frame_step(rail, "the frame to measure")
-        s = rail.add("measure", "Measure the angle", "Auto finds the baseline, the edge and the angle")
-        self._step_btn(s.body, "⚡  Auto: find the contact angle", self.auto_contact_angle, "CA")
+        s = rail.add("measure", "Measure the angle", "Auto: baseline, edge, angle")
+        self._step_btn(s.body, "⚡  Auto", self.auto_contact_angle, "CA")
         r = tk.Frame(s.body, bg=th.WHITE); r.pack(fill=tk.X, pady=(4, 0))
         th.label(r, "Fit", th.SZ["body"], color=th.INK_SOFT).pack(side=tk.LEFT)
         ctk.CTkOptionMenu(r, variable=self.fit_method, values=list(cca.METHODS), height=32, corner_radius=16,
@@ -459,10 +462,10 @@ class DropYodApp:
         self.lbl_fit_info.pack(fill=tk.X, pady=(4, 0))
         self.fit_method.trace_add("write", lambda *a: self.lbl_fit_info.configure(text=cca.METHOD_INFO.get(self.fit_method.get(), "")))
         self.lbl_fit_info.configure(text=cca.METHOD_INFO.get(self.fit_method.get(), ""))
-        cr = self._fold(s.body, "Crop first (other things in the picture)", th.WHITE)
-        self._note(cr, "Drag a box around the drop on the video (with some of the sample below it), then:")
+        cr = self._fold(s.body, "Crop first", th.WHITE)
+        self._note(cr, "Drag a box on the video, then:")
         self._step_btn(cr, "✂  Crop", self.do_crop)
-        man = self._fold(s.body, "By hand: baseline → drop → edge → fit → angle", th.WHITE)
+        man = self._fold(s.body, "By hand", th.WHITE)
         self.btn_set_baseline = self._step_btn(man, "1  Baseline: click B1, B2", self.start_baseline)
         self._step_btn(man, "2  Apply the baseline", self.apply_baseline)
         self.btn_select_roi = self._step_btn(man, "3  Select the drop", self.start_roi_ca)
@@ -475,77 +478,75 @@ class DropYodApp:
         self.btn_erase.pack(side=tk.LEFT)
         self._step_btn(man, "5  Fit the edge", self.fit_edge)
         self._step_btn(man, "6  Calculate the angle", self.calc_contact_angle_final)
-        s = rail.add("more", "Every frame · compare fits", "the angle through the whole video", optional=True)
-        self._step_btn(s.body, "🎞  Contact angle of every frame …", self.open_video_ca_window)
-        self._step_btn(s.body, "⚖  Compare all fits on this frame", self.compare_all_fits)
+        s = rail.add("more", "Every frame · compare fits", "θ over time", optional=True)
+        self._step_btn(s.body, "🎞  Every frame …", self.open_video_ca_window)
+        self._step_btn(s.body, "⚖  Compare fits", self.compare_all_fits)
         self._save_step(rail)
         rail.point_next()
 
     def _build_rail_st(self, rail):
-        self._video_step(rail, "a pendant drop on a needle, bright background")
-        self._frame_step(rail, "a frame at 70–95 % of the time between two drops")
-        s = rail.add("crop", "Crop the drop", "a box with the needle entering from the top")
-        self._note(s.body, "Drag a box on the video around the drop and the lower part of the needle, then:")
+        self._video_step(rail, "a drop hanging from the needle")
+        self._frame_step(rail, "late in the drop's life (70–95 %)")
+        s = rail.add("crop", "Crop the drop", "needle at the top of the box")
+        self._note(s.body, "Drag a box on the video, then:")
         self._step_btn(s.body, "✂  Crop", self.do_crop)
-        rot = self._fold(s.body, "Turn the drop to vertical (if the needle leans)", th.WHITE)
+        rot = self._fold(s.body, "Turn to vertical", th.WHITE)
         self.btn_select_drop_rot = self._step_btn(rot, "Select the drop", self.start_rotate_roi)
         self._step_btn(rot, "Auto rotate", self.perform_auto_rotate)
         self._step_btn(rot, "Reset", self.reset_rotate)
         self.lbl_rot = th.LLabel(rot, text="Rotation angle: 0.0°", font=th.F(th.SZ["small"]), text_color=th.BLUE_INK, anchor="w")
         self.lbl_rot.pack(fill=tk.X)
-        s = rail.add("setup", "Needle and liquid", "needle OD gives the scale; Δρ the density difference")
+        s = rail.add("setup", "Needle and liquid", "needle OD, Δρ")
         self.ent_needle_od = self._entry(s.body, "Needle OD (mm)", "1.239")
         self.ent_drho = self._entry(s.body, "Δρ (kg/m³)", "997.0")
         self._step_btn(s.body, "Scale from the needle width", self.auto_scale_needle)
-        hand = self._fold(s.body, "Scale by hand (2 points, or a box on the needle)", th.WHITE)
+        hand = self._fold(s.body, "Scale by hand", th.WHITE)
         self.ent_real = self._entry(hand, "Real distance (mm)", "1.0", 70)
         self.btn_set_2point = self._step_btn(hand, "Click 2 points", self.start_calib_manual)
         self.btn_set_box = self._step_btn(hand, "Box on the needle", self.start_calib_box)
         self._step_btn(hand, "Set the scale", self.calculate_final_scale)
-        ab = self._fold(s.body, "Two-diameter constants 1/H = a·S^b", th.WHITE)
+        ab = self._fold(s.body, "Two-diameter constants", th.WHITE)
         self.cmb_const = ttk.Combobox(ab, state="readonly", values=["Exact fit (a 0.3136, b -2.636)", "Goy 2017 (a 0.345, b -2.5)", "Custom"])
         self.cmb_const.current(0); self.cmb_const.pack(fill=tk.X, pady=2); self.cmb_const.bind("<<ComboboxSelected>>", self.on_const_preset)
         self.ent_a = self._entry(ab, "a", "0.3136")
         self.ent_b = self._entry(ab, "b", "-2.636")
-        s = rail.add("measure", "Measure the surface tension", "Young–Laplace fit of the whole profile")
+        s = rail.add("measure", "Measure the surface tension", "Young–Laplace fit")
         self._step_btn(s.body, "Fit Young–Laplace profile", self.calc_yl_fit, "ST")
         self._step_btn(s.body, "Two-diameter (DE, DS)", self.calc_st)
-        self._note(s.body, "The fit needs no scale (it reads the needle). The two-diameter method needs one (step 4).")
-        s = rail.add("every", "Every frame: γ over time", "dynamic surface tension: the fit on every frame",
+        self._note(s.body, "Two-diameter needs a scale (step 4).")
+        s = rail.add("every", "Every frame: γ over time", "dynamic γ",
                      optional=True)
-        self._note(s.body, "The crop and turn of step 3 are used on every frame. Frames without a whole drop (it has "
-                           "just fallen) are left out.")
+        self._note(s.body, "Uses the crop of step 3.")
         self.ent_st_every = self._entry(s.body, "every n-th frame", "1", 70)
-        self.btn_st_every = self._step_btn(s.body, "🎞  Surface tension of every frame", self.st_every_frame)
+        self.btn_st_every = self._step_btn(s.body, "🎞  Every frame", self.st_every_frame)
         self._step_btn(s.body, "■  Stop", lambda: setattr(self, "_st_stop", True))
         self.lbl_st_every = th.LLabel(s.body, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w")
         self.lbl_st_every.pack(fill=tk.X)
-        s = rail.add("batch", "Many videos → isotherm / CMC", "every drop of several videos, γ–ln c, CMC", optional=True)
-        self._step_btn(s.body, "📊  Batch pendant drop …", self.open_batch_window)
+        s = rail.add("batch", "Many videos → isotherm / CMC", "γ–ln c, CMC", optional=True)
+        self._step_btn(s.body, "📊  Batch …", self.open_batch_window)
         self._save_step(rail)
         rail.point_next()
 
     def _build_rail_sa(self, rail):
-        s = rail.add("video", "Open the video", "a drop on a tilting stage (DSA Camera records the table angle)")
+        s = rail.add("video", "Open the video", "a drop on the tilting stage")
         self._step_btn(s.body, "📂  Open video …", self.load_video, "SA")
-        self._note(s.body, "The video opened here is analysed in the middle; 'Video …' there opens another one.")
-        s = rail.add("settings", "Settings", "contact line (ISO 19403-7) or brightness only")
+        
+        s = rail.add("settings", "Settings", "contact line or brightness")
         self.v_sa_contact = tk.BooleanVar(value=True)
-        ctk.CTkSwitch(s.body, text="Track the contact line (ISO 19403-7: both points move 1 mm)",
+        ctk.CTkSwitch(s.body, text="Contact line (ISO 19403-7)",
                       variable=self.v_sa_contact, font=th.F(th.SZ["small"]), text_color=th.INK,
                       progress_color=th.MODES["SA"]["tile"]).pack(anchor="w", pady=4)
-        self._note(s.body, "Tilt, speed, crop and scale are at the top of the panel in the middle (Auto: the table log of "
-                           "DSA Camera, else the edge of the stage).")
-        self._step_btn(s.body, "These settings are right ✓", lambda: rail.done("settings", "contact line" if self.v_sa_contact.get() else "brightness only"))
-        s = rail.add("find", "Find the sliding angle", "the tilt at which the drop rolls off")
-        self._step_btn(s.body, "▶  Find the sliding angle", self._sa_run, "SA")
-        s = rail.add("many", "Several videos", "the same settings on each, one table", optional=True)
+        self._note(s.body, "More settings: top of the panel.")
+        self._step_btn(s.body, "OK ✓", lambda: rail.done("settings", "contact line" if self.v_sa_contact.get() else "brightness only"))
+        s = rail.add("find", "Find the sliding angle", "the tilt when the drop rolls off")
+        self._step_btn(s.body, "▶  Find SA", self._sa_run, "SA")
+        s = rail.add("many", "Several videos", "one table", optional=True)
         self._step_btn(s.body, "📚  Several videos …", lambda: self._sa_call("run_batch"))
         s = rail.add("save", "Save the results", "table, plot, frame")
-        self._step_btn(s.body, "💾  Save this video's table (CSV) …", lambda: self._sa_call("save_csv"))
-        self._step_btn(s.body, "🖼  Save the plot (PNG) …", lambda: self._sa_call("save_plot"))
-        self._step_btn(s.body, "🖼  Save the frame (PNG) …", lambda: self._sa_call("save_frame"))
-        self._step_btn(s.body, "💾  Save the session (CSV) …", self.results_save)
+        self._step_btn(s.body, "💾  Table (CSV) …", lambda: self._sa_call("save_csv"))
+        self._step_btn(s.body, "🖼  Plot (PNG) …", lambda: self._sa_call("save_plot"))
+        self._step_btn(s.body, "🖼  Frame (PNG) …", lambda: self._sa_call("save_frame"))
+        self._step_btn(s.body, "💾  Session (CSV) …", self.results_save)
         rail.point_next()
 
     def _sa_call(self, name):
@@ -678,7 +679,7 @@ class DropYodApp:
         if self.scale_factor:
             self.lbl_scale_left.config(text=f"Scale: {self.scale_factor:.2f} px/mm", fg="#2E7D32")
         else:
-            self.lbl_scale_left.config(text="Scale: not set (needed only for the two-diameter method)", fg="#78909C")
+            self.lbl_scale_left.config(text="no scale", fg="#94A3B8")
 
     def _report(self, kind, big, sub="", details=(), warnings=(), value="", how="", data=None):
         """A result to the Results column (and its session table), with the video, frame and time shown now."""
@@ -728,7 +729,8 @@ class DropYodApp:
                          "" if not np.isfinite(r.get("Bo", np.nan)) else round(r["Bo"], 4),
                          "" if not np.isfinite(r.get("rms_px", np.nan)) else round(r["rms_px"], 2),
                          r.get("note", "")))
-        self.results.show_series("ST", title, xlabel, x, [("γ", [g(r) for r in ok], th.MODES["ST"]["tile"], ".-")],
+        mk = ".-" if xkey == "t" else "o"          # a batch: points of many drops, not one line through them
+        self.results.show_series("ST", title, xlabel, x, [("γ", [g(r) for r in ok], th.MODES["ST"]["tile"], mk)],
                                  ["frame" if xkey == "t" else "drop", "t (s)" if xkey == "t" else "age (s)", "γ (mN/m)",
                                   "Bo", "rms px", "note"], rows, ylabel="γ / mN m⁻¹")
 
@@ -2422,7 +2424,7 @@ class DropYodApp:
         self.export_data_st = {"Scale": f"{res['px_per_mm']:.2f}", "De": f"{res['DE_mm']:.4f}", "Ds": f"{res['DS_mm']:.4f}", "S": f"{res['S']:.4f}",
                                "ST": f"{res['gamma_fit']:.3f}", "Bo": f"{res['Bo']:.4f}", "R0": f"{res['R0_mm']:.4f}", "rms": f"{res['rms_px']:.3f}",
                                "ST_A_exact": f"{res['gamma_A_exact']:.3f}", "ST_A_goy": f"{res['gamma_A_goy']:.3f}", "route": "B"}
-        self._report("ST", f"{res['gamma_fit']:.2f} mN/m", "Young–Laplace fit of the whole profile",
+        self._report("ST", f"{res['gamma_fit']:.2f} mN/m", "Young–Laplace fit",
                      [("Bo", f"{res['Bo']:.4f}"), ("R0", f"{res['R0_mm']:.4f} mm"), ("fit rms", f"{res['rms_px']:.2f} px"),
                       ("De / Ds / S", f"{res['DE_mm']:.3f} / {res['DS_mm']:.3f} mm / {res['S']:.3f}"),
                       ("two-diameter", f"{res['gamma_A_exact']:.2f} (exact a, b), {res['gamma_A_goy']:.2f} (Goy 2017) mN/m"),

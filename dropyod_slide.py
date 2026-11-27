@@ -57,76 +57,90 @@ class SlidingAngleWindow(tk.Frame):
     # ------------------------------------------------------------------ UI
     def _build(self):
         bg = self.theme.get("bg_sa", "#EAF7F5")
-        top = tk.LabelFrame(self, text="Video and settings", bg=bg, padx=6, pady=4)
-        top.pack(side=tk.TOP, fill=tk.X, padx=8, pady=6)
+        # settings in three short rows; the ones needed now and then fold away under "More settings"
+        top = tk.Frame(self, bg=bg, padx=10, pady=6)
+        top.pack(side=tk.TOP, fill=tk.X, padx=8, pady=(4, 6))
         r0 = tk.Frame(top, bg=bg); r0.pack(fill=tk.X)
         ttk.Button(r0, text="📂 Video …", command=self.pick_video).pack(side=tk.LEFT)
-        self.lbl_path = tk.Label(r0, text="", bg=bg, anchor="w", font=th.tkf("small", "bold"))
-        self.lbl_path.pack(side=tk.LEFT, padx=8, fill=tk.X, expand=True)
+        self.lbl_path = tk.Label(r0, text="", bg=bg, anchor="w", font=th.tkf("body", "bold"))
+        self.lbl_path.pack(side=tk.LEFT, padx=10, fill=tk.X, expand=True)
+        self.btn_batch = ttk.Button(r0, text="📚 Several videos", command=self.run_batch)
+        self.btn_batch.pack(side=tk.RIGHT, padx=(6, 0))
+        self.btn_run = ttk.Button(r0, text="▶ Find the sliding angle", command=self.run, style="Primary.TButton")
+        self.btn_run.pack(side=tk.RIGHT)
+        self.btn_stop = ttk.Button(r0, text="■ Stop", command=self.stop, state=tk.DISABLED)
+        self.btn_stop.pack(side=tk.RIGHT, padx=6)
 
-        r1 = tk.Frame(top, bg=bg); r1.pack(fill=tk.X, pady=3)
+        r1 = tk.Frame(top, bg=bg); r1.pack(fill=tk.X, pady=(6, 0))
         tk.Label(r1, text="Tilt from", bg=bg).pack(side=tk.LEFT)
         self.v_source = tk.StringVar(value="Auto")
-        ttk.Combobox(r1, textvariable=self.v_source, values=sa.SOURCES, width=10, state="readonly").pack(side=tk.LEFT, padx=(2, 4))
+        cb = ttk.Combobox(r1, textvariable=self.v_source, values=sa.SOURCES, width=9, state="readonly")
+        cb.pack(side=tk.LEFT, padx=(4, 16))
+        self.v_contact = tk.BooleanVar(value=False)
+        ttk.Checkbutton(r1, text="Contact line (ISO 19403-7)", variable=self.v_contact).pack(side=tk.LEFT, padx=(0, 16))
+        self.btn_crop = ttk.Button(r1, text="✂ Crop the drop", command=self.start_crop)
+        self.btn_crop.pack(side=tk.LEFT)
+        ttk.Button(r1, text="✖", width=3, command=self.clear_crop).pack(side=tk.LEFT, padx=(2, 4))
+        self.lbl_crop = tk.Label(r1, text="no crop", bg=bg, fg="#64748B")
+        self.lbl_crop.pack(side=tk.LEFT, padx=(0, 16))
+        self.v_scale = tk.StringVar(value="")
+        tk.Label(r1, text="px/mm", bg=bg).pack(side=tk.LEFT)
+        ttk.Entry(r1, textvariable=self.v_scale, width=8).pack(side=tk.LEFT, padx=4)
+        # The scale is NOT taken from the main window: it stays there after another video is opened (a pendant drop
+        # at 200 px/mm made 1 mm 200 px here and hid the roll-off). Empty = _info.json or the drop volume of THIS video.
+        self._scale_from_app = False
+        self.lbl_scale = tk.Label(r1, text="(empty = from the video)", bg=bg, fg="#64748B")
+        self.lbl_scale.pack(side=tk.LEFT, padx=4)
+
+        more = tk.Frame(top, bg=bg)
+        self._more_open = False
+
+        def flip():
+            self._more_open = not self._more_open
+            btn_more.config(text=("▾ More settings" if self._more_open else "▸ More settings"))
+            if self._more_open:
+                more.pack(fill=tk.X, pady=(4, 0))
+            else:
+                more.pack_forget()
+        btn_more = tk.Button(top, text="▸ More settings", command=flip, relief=tk.FLAT, bg=bg, activebackground=bg,
+                             fg="#1D4ED8", cursor="hand2", anchor="w", bd=0, font=th.tkf("small", "bold"))
+        btn_more.pack(fill=tk.X, pady=(4, 0))
         self.v_strip = tk.StringVar(value="")
         self.v_side = tk.StringVar(value="auto")
         self.v_lo = tk.StringVar(value="%g" % sa.FIT_LO)
         self.v_hi = tk.StringVar(value="%g" % sa.FIT_HI)
         self.v_speed = tk.StringVar(value="")
         self.v_t0 = tk.StringVar(value="0")
-        for lbl, var, wd in (("stage edge: strip px", self.v_strip, 5), ("line fit from", self.v_lo, 5),
-                             ("to", self.v_hi, 5), ("deg      Speed mode: speed (deg/s)", self.v_speed, 6),
-                             ("start (s)", self.v_t0, 6)):
-            tk.Label(r1, text=lbl, bg=bg).pack(side=tk.LEFT, padx=(4, 2))
-            ttk.Entry(r1, textvariable=var, width=wd).pack(side=tk.LEFT)
-            if lbl.startswith("stage edge"):
-                ttk.Combobox(r1, textvariable=self.v_side, values=("auto", "left", "right"), width=6,
-                             state="readonly").pack(side=tk.LEFT, padx=2)
-        tk.Label(top, text="Auto: the table log of DSA Camera if there is one (needed when the camera tilts with the "
-                           "table), else the stage edge in the picture (empty strip = 15 % of the width).",
-                 bg=bg, fg="#666", anchor="w").pack(fill=tk.X)
-
-        r2 = tk.Frame(top, bg=bg); r2.pack(fill=tk.X, pady=3)
-        self.v_contact = tk.BooleanVar(value=False)
-        tk.Checkbutton(r2, text="Track the contact line (sliding drops on smooth samples: onset, advancing / receding "
-                                "angles)", variable=self.v_contact, bg=bg).pack(side=tk.LEFT)
-        tk.Label(r2, text="track with", bg=bg).pack(side=tk.LEFT, padx=(8, 2))
         self.v_track = tk.StringVar(value="Polynomial")
-        ttk.Combobox(r2, textvariable=self.v_track, values=TRACK_METHODS, width=11, state="readonly").pack(side=tk.LEFT)
-        tk.Label(r2, text="angles with", bg=bg).pack(side=tk.LEFT, padx=(8, 2))
         self.v_angle = tk.StringVar(value="Young-Laplace L/R")
-        ttk.Combobox(r2, textvariable=self.v_angle, values=cca.METHODS, width=17, state="readonly").pack(side=tk.LEFT)
-        self.btn_crop = ttk.Button(r2, text="✂ Crop the drop", command=self.start_crop)
-        self.btn_crop.pack(side=tk.LEFT, padx=(10, 2))
-        ttk.Button(r2, text="✖", width=3, command=self.clear_crop).pack(side=tk.LEFT)
-        self.lbl_crop = tk.Label(r2, text="no crop", bg=bg, fg="#666")
-        self.lbl_crop.pack(side=tk.LEFT, padx=4)
-
-        r3 = tk.Frame(top, bg=bg); r3.pack(fill=tk.X, pady=3)
-        # The scale is NOT taken from the main window: it stays there after another video is opened (a pendant drop
-        # at 200 px/mm made 1 mm 200 px here and hid the roll-off). Empty = _info.json or the drop volume of THIS video.
-        sc = None
-        self._scale_from_app = False
         rho = ""
         try:
             rho = self.app.ent_drho.get()
         except Exception:
             pass
-        self.v_scale = tk.StringVar(value=("%.3f" % sc) if sc else "")
         self.v_gamma = tk.StringVar(value="72.0")
         self.v_rho = tk.StringVar(value=rho or "997")
-        for lbl, var, wd in (("Scale (px/mm)", self.v_scale, 9), ("γ (mN/m)", self.v_gamma, 7), ("ρ (kg/m³)", self.v_rho, 7)):
-            tk.Label(r3, text=lbl, bg=bg).pack(side=tk.LEFT, padx=(4, 2))
-            ttk.Entry(r3, textvariable=var, width=wd).pack(side=tk.LEFT)
-        # buttons first: on a narrow screen the note beside the entries is cut, never the buttons
-        self.btn_batch = ttk.Button(r3, text="📚 Several videos …", command=self.run_batch)
-        self.btn_batch.pack(side=tk.RIGHT, padx=(4, 0))
-        self.btn_run = ttk.Button(r3, text="▶ Find the sliding angle", command=self.run, style="Primary.TButton")
-        self.btn_run.pack(side=tk.RIGHT)
-        self.btn_stop = ttk.Button(r3, text="■ Stop", command=self.stop, state=tk.DISABLED)
-        self.btn_stop.pack(side=tk.RIGHT, padx=4)
-        self.lbl_scale = tk.Label(r3, text="(empty: _info.json or the drop volume)", bg=bg, fg="#666")
-        self.lbl_scale.pack(side=tk.LEFT, padx=6)
+        rows = (
+            (("Line fit from (°)", self.v_lo, 5), ("to", self.v_hi, 5), ("Stage edge strip (px)", self.v_strip, 5)),
+            (("Speed mode: °/s", self.v_speed, 6), ("start (s)", self.v_t0, 6), ("γ (mN/m)", self.v_gamma, 6),
+             ("ρ (kg/m³)", self.v_rho, 6)),
+        )
+        for k, row in enumerate(rows):
+            rr = tk.Frame(more, bg=bg); rr.pack(fill=tk.X, pady=2)
+            for lbl, var, wd in row:
+                tk.Label(rr, text=lbl, bg=bg).pack(side=tk.LEFT, padx=(0, 4))
+                ttk.Entry(rr, textvariable=var, width=wd).pack(side=tk.LEFT, padx=(0, 14))
+            if k == 0:
+                tk.Label(rr, text="side", bg=bg).pack(side=tk.LEFT, padx=(0, 4))
+                ttk.Combobox(rr, textvariable=self.v_side, values=("auto", "left", "right"), width=6,
+                             state="readonly").pack(side=tk.LEFT)
+        rr = tk.Frame(more, bg=bg); rr.pack(fill=tk.X, pady=2)
+        tk.Label(rr, text="Track with", bg=bg).pack(side=tk.LEFT, padx=(0, 4))
+        ttk.Combobox(rr, textvariable=self.v_track, values=TRACK_METHODS, width=11, state="readonly").pack(side=tk.LEFT, padx=(0, 14))
+        tk.Label(rr, text="angles with", bg=bg).pack(side=tk.LEFT, padx=(0, 4))
+        ttk.Combobox(rr, textvariable=self.v_angle, values=cca.METHODS, width=17, state="readonly").pack(side=tk.LEFT)
+        tk.Label(more, text="Tilt Auto: the table log of DSA Camera, else the edge of the stage. γ, ρ: Furmidge check.",
+                 bg=bg, fg="#64748B", anchor="w").pack(fill=tk.X, pady=(2, 0))
 
         out = tk.Frame(self); out.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=(0, 8))
         ttk.Button(out, text="💾 Save CSV", command=self.save_csv).pack(side=tk.LEFT)
@@ -165,16 +179,19 @@ class SlidingAngleWindow(tk.Frame):
         rbox = tk.Frame(body); body.add(rbox)
         self.lbl_sa = tk.Label(rbox, text="Sliding angle: –", anchor="w", justify="left", font=th.tkf(th.SZ["title"] + 4, "bold"),
                                fg="#00796B")
-        self.lbl_sa.pack(side=tk.TOP, fill=tk.X, padx=4)
+        if self.app is None:                # on its own (no main window) the panel shows the result itself
+            self.lbl_sa.pack(side=tk.TOP, fill=tk.X, padx=4)
         self.lbl_sa_how = tk.Label(rbox, text="", anchor="w", justify="left", fg="#555", wraplength=720)
-        self.lbl_sa_how.pack(side=tk.TOP, fill=tk.X, padx=4)
+        if self.app is None:
+            self.lbl_sa_how.pack(side=tk.TOP, fill=tk.X, padx=4)
         right = tk.PanedWindow(rbox, orient=tk.VERTICAL, sashwidth=4)
         right.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
         self.plot_frame = tk.Frame(right)
         right.add(self.plot_frame, height=th.PX(430))
         sbox = tk.Frame(right)
         sy = ttk.Scrollbar(sbox, orient=tk.VERTICAL)
-        self.summary = tk.Text(sbox, height=10, wrap="word", font=th.tkf("small", mono=True), yscrollcommand=sy.set)
+        self.summary = tk.Text(sbox, height=10, wrap="word", font=th.tkf("body", mono=True), yscrollcommand=sy.set,
+                               relief=tk.FLAT, bg="#F8FAFC", padx=8, pady=6)
         sy.config(command=self.summary.yview)
         sy.pack(side=tk.RIGHT, fill=tk.Y)
         self.summary.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -501,7 +518,7 @@ class SlidingAngleWindow(tk.Frame):
         lines = sa.summary_lines(r)
         self.summary.insert(tk.END, "\n".join(lines))
         self.summary.tag_add("head", "1.0", "1.end")
-        self.summary.tag_config("head", font=th.tkf("small", "bold", True), foreground="#00796B")
+        self.summary.tag_config("head", font=th.tkf("body", "bold", True), foreground="#166534")
         for k, s in enumerate(lines):
             if s.startswith("!"):
                 self.summary.tag_add("warn", "%d.0" % (k + 1), "%d.end" % (k + 1))
@@ -543,7 +560,7 @@ class SlidingAngleWindow(tk.Frame):
         ax.plot(t, f["speed"] * t + f["c"], "-", lw=1, color="#424242")
         ax.text(0.99, 0.04, "tilt from %s, %.3f°/s (%.3f°/frame)" % (r["source"].lower(), f["speed"],
                                                                      f["speed"] / r["fps"]),
-                transform=ax.transAxes, ha="right", va="bottom", fontsize=7, color="#424242")
+                transform=ax.transAxes, ha="right", va="bottom", fontsize=9, color="#424242")
         if r.get("slide_frame") is not None:
             ax.axvline(r["t_S"], color="#D50000", lw=1)
             ax.plot([r["t_S"]], [r["sa_bright"]], "o", color="#D50000",
@@ -559,7 +576,7 @@ class SlidingAngleWindow(tk.Frame):
         top = float(np.nanmax(r["theta"])) if np.isfinite(r["theta"]).any() else 1.0
         ax.set_ylim(-0.03 * top, 1.08 * top)
         if ax.get_legend_handles_labels()[0]:
-            ax.legend(fontsize=7, frameon=False, loc="upper left")  # the tilt rises from 0: the upper left is empty
+            ax.legend(fontsize=9, frameon=False, loc="upper left")  # the tilt rises from 0: the upper left is empty
         ax2 = fig.add_subplot(gs[1], sharex=ax)
         ax2.plot(t, r["bright"], "-", lw=1, color="#7C4DFF")
         for k, e in enumerate(r["events"]):
@@ -586,12 +603,12 @@ class SlidingAngleWindow(tk.Frame):
                         ax3.plot(tt[~fit], d[~fit], "x", ms=3, color=col)
                 ax3.axhline(lim, color="#00A152", lw=1, ls="--")
                 ax3.text(1.0, lim, "%s (ISO 19403-7) " % ("1 mm" if unit == "mm" else "%.0f px" % lim),
-                         color="#00A152", fontsize=7.5, va="bottom", ha="right",
+                         color="#00A152", fontsize=9, va="bottom", ha="right",
                          transform=ax3.get_yaxis_transform())
                 if np.isfinite(c.get("sa_rolloff", np.nan)):
                     ax3.axvline(c["t_rolloff"], color="#00A152", lw=1, ls="--")
                 ax3.set_ylim(-0.4 * lim, 3.0 * lim)     # the part that matters: up to 3 mm
-                ax3.legend(fontsize=7, frameon=True, framealpha=0.85, edgecolor="none", loc="upper left")
+                ax3.legend(fontsize=9, frameon=True, framealpha=0.85, edgecolor="none", loc="upper left")
                 ax3.set_ylabel("moved / %s" % unit)
             else:
                 ax3.set_ylabel("moved")
@@ -600,7 +617,7 @@ class SlidingAngleWindow(tk.Frame):
             ax2.set_xlabel("time / s")
         for a in fig.axes:
             a.spines["top"].set_visible(False); a.spines["right"].set_visible(False)
-        fig.suptitle(os.path.basename(r["path"]), fontsize=8)      # kept for the saved PNG
+        fig.suptitle(os.path.basename(r["path"]), fontsize=10)      # kept for the saved PNG
         self._fig = fig
         cvs = FigureCanvasTkAgg(fig, master=self.plot_frame)
         cvs.draw()

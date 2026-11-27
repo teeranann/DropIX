@@ -47,29 +47,42 @@ class BatchWindow(tk.Frame):
     # ------------------------------------------------------------------ UI
     def _build(self):
         bg = self.theme.get("bg_st", "#FFF9E6")
-        top = tk.LabelFrame(self, text="Parameters", bg=bg, padx=6, pady=4); top.pack(fill=tk.X, padx=8, pady=6)
+        top = tk.Frame(self, bg=bg, padx=10, pady=6); top.pack(fill=tk.X, padx=8, pady=(4, 2))
         self.v_od = tk.StringVar(value="1.239"); self.v_drho = tk.StringVar(value="997.0"); self.v_frac = tk.StringVar(value="0.80")
         self.v_max = tk.StringVar(value="8"); self.v_rms = tk.StringVar(value="1.5"); self.v_T = tk.StringVar(value="298.15")
         self.v_crop = tk.BooleanVar(value=False); self.v_n = tk.StringVar(value="2"); self.v_mad = tk.BooleanVar(value=True)
-        for lbl, var, w in [("Needle OD (mm)", self.v_od, 7), ("Δρ (kg/m³)", self.v_drho, 7), ("f of drop time", self.v_frac, 5),
-                            ("drops/video (0 = all)", self.v_max, 4), ("rms max (px)", self.v_rms, 4), ("T (K)", self.v_T, 7),
-                            ("Gibbs n (2 = ionic)", self.v_n, 3)]:
-            tk.Label(top, text=lbl, bg=bg).pack(side=tk.LEFT, padx=(8, 2)); ttk.Entry(top, textvariable=var, width=w).pack(side=tk.LEFT)
+        for lbl, var, w in [("Needle OD (mm)", self.v_od, 6), ("Δρ (kg/m³)", self.v_drho, 6), ("at drop age (0–1)", self.v_frac, 4),
+                            ("drops per video", self.v_max, 4), ("max rms (px)", self.v_rms, 4), ("T (K)", self.v_T, 6),
+                            ("Gibbs n", self.v_n, 3)]:
+            tk.Label(top, text=lbl, bg=bg).pack(side=tk.LEFT, padx=(0, 4)); ttk.Entry(top, textvariable=var, width=w).pack(side=tk.LEFT, padx=(0, 14))
         top2 = tk.Frame(self, bg=bg); top2.pack(fill=tk.X, padx=8)
-        cb = tk.Checkbutton(top2, text="analyse only the crop box of the main window (for frames with other dark objects)", variable=self.v_crop, bg=bg)
+        cb = ttk.Checkbutton(top2, text="Only the crop box of the main window", variable=self.v_crop)
         cb.pack(side=tk.LEFT, padx=10)
-        tk.Checkbutton(top2, text="reject outlier drops (> 3 robust s.d. from the median)", variable=self.v_mad, bg=bg).pack(side=tk.LEFT, padx=10)
+        ttk.Checkbutton(top2, text="Leave out outlier drops (3 s.d.)", variable=self.v_mad).pack(side=tk.LEFT, padx=10)
+        tk.Label(top2, text="drops per video 0 = all · Gibbs n 2 = ionic surfactant", bg=bg, fg="#64748B").pack(side=tk.LEFT, padx=10)
         if self.app is None or getattr(self.app, "last_crop_box", None) is None:
             cb.config(state=tk.DISABLED)
 
-        mid = tk.Frame(self); mid.pack(fill=tk.BOTH, expand=True, padx=8)
+        self.split = tk.PanedWindow(self, orient=tk.HORIZONTAL, sashwidth=6, bg=self.cget("bg"))
+        mid = tk.Frame(self.split)
+        self.split.add(mid, width=th.PX(640))
+        self.viewbox = tk.Frame(self.split, bg="#FFFFFF")
+        self.split.add(self.viewbox)
+        self.view_title = tk.Label(self.viewbox, text="Plots", bg="#FFFFFF", anchor="w", font=th.tkf("title", "bold"))
+        self.view_title.pack(fill=tk.X, padx=10, pady=(6, 2))
+        self.view_body = tk.Frame(self.viewbox, bg="#FFFFFF")
+        self.view_body.pack(fill=tk.BOTH, expand=True)
+        tk.Label(self.view_body, text="Run the batch, then: Drops of a video · γ vs drop age · Isotherm & CMC. "
+                 "They show here.", bg="#FFFFFF", fg="#64748B", anchor="nw", justify="left",
+                 wraplength=th.PX(420)).pack(fill=tk.BOTH, padx=10, pady=10)
         btns = tk.Frame(mid); btns.pack(fill=tk.X, pady=4)
         ttk.Button(btns, text="➕ Add videos", command=self.add_videos).pack(side=tk.LEFT)
-        ttk.Button(btns, text="➖ Remove selected", command=self.remove_selected).pack(side=tk.LEFT, padx=4)
-        tk.Label(btns, text="conc (mM):").pack(side=tk.LEFT, padx=(14, 2))
-        self.v_conc = tk.StringVar(); ttk.Entry(btns, textvariable=self.v_conc, width=8).pack(side=tk.LEFT)
-        ttk.Button(btns, text="Apply to selected", command=self.apply_conc).pack(side=tk.LEFT, padx=4)
-        ttk.Button(btns, text="Conc from file names", command=self.auto_conc).pack(side=tk.LEFT)
+        ttk.Button(btns, text="➖ Remove", command=self.remove_selected).pack(side=tk.LEFT, padx=4)
+        btns2 = tk.Frame(mid); btns2.pack(fill=tk.X, pady=(0, 4))
+        tk.Label(btns2, text="conc (mM)").pack(side=tk.LEFT, padx=(0, 4))
+        self.v_conc = tk.StringVar(); ttk.Entry(btns2, textvariable=self.v_conc, width=8).pack(side=tk.LEFT)
+        ttk.Button(btns2, text="Set for selected", command=self.apply_conc).pack(side=tk.LEFT, padx=4)
+        ttk.Button(btns2, text="From file names", command=self.auto_conc).pack(side=tk.LEFT)
         self.btn_run = ttk.Button(btns, text="▶ Run batch", command=self.run); self.btn_run.pack(side=tk.RIGHT)
         self.btn_stop = ttk.Button(btns, text="■ Stop", command=self.stop, state=tk.DISABLED); self.btn_stop.pack(side=tk.RIGHT, padx=4)
 
@@ -79,7 +92,8 @@ class BatchWindow(tk.Frame):
             pass
         self.tree = ttk.Treeview(mid, columns=self.COLS, show="headings", height=12, selectmode="extended")
         heads = dict(file="video", conc="conc (mM)", status="status", n="n drops", gamma="γ (mN/m)", sd="s.d.", DE="DE (mm)", S="S")
-        widths = dict(file=420, conc=95, status=120, n=70, gamma=90, sd=70, DE=80, S=70)
+        widths = dict(file=th.PX(200), conc=th.PX(70), status=th.PX(80), n=th.PX(50), gamma=th.PX(70), sd=th.PX(50),
+                      DE=th.PX(60), S=th.PX(50))
         for c in self.COLS:
             self.tree.heading(c, text=heads[c]); self.tree.column(c, width=widths[c], anchor="center" if c != "file" else "w")
         sb = ttk.Scrollbar(mid, orient="vertical", command=self.tree.yview); self.tree.configure(yscrollcommand=sb.set)
@@ -88,15 +102,15 @@ class BatchWindow(tk.Frame):
 
         bot = tk.Frame(self); bot.pack(fill=tk.BOTH, padx=8, pady=4)
         self.prog = ttk.Progressbar(bot, maximum=1.0); self.prog.pack(fill=tk.X)
-        self.txt = tk.Text(bot, height=6, font=th.tkf("small", mono=True)); self.txt.pack(fill=tk.BOTH, expand=True, pady=4)
+        self.txt = tk.Text(bot, height=4, font=th.tkf("small", mono=True), relief=tk.FLAT, bg="#F8FAFC"); self.txt.pack(fill=tk.BOTH, expand=True, pady=4)
         out = tk.Frame(self); out.pack(fill=tk.X, padx=8, pady=(0, 8))
-        ttk.Button(out, text="💾 Save per-drop CSV", command=self.save_drops).pack(side=tk.LEFT)
-        ttk.Button(out, text="💾 Save summary CSV", command=self.save_summary).pack(side=tk.LEFT, padx=4)
-        ttk.Button(out, text="📈 Isotherm & CMC", command=self.plot_isotherm).pack(side=tk.LEFT, padx=4)
-        ttk.Button(out, text="📋 Copy summary", command=self.copy_summary).pack(side=tk.LEFT, padx=4)
+        ttk.Button(out, text="🔍 Drops of a video", command=self.show_drops).pack(side=tk.LEFT)
+        ttk.Button(out, text="📉 γ vs drop age", command=self.plot_age).pack(side=tk.LEFT, padx=4)
+        ttk.Button(out, text="📈 Isotherm & CMC", command=self.plot_isotherm, style="Primary.TButton").pack(side=tk.LEFT, padx=4)
         out2 = tk.Frame(self); out2.pack(fill=tk.X, padx=8, pady=(0, 8))
-        ttk.Button(out2, text="🔍 Drops of selected video (or double-click)", command=self.show_drops).pack(side=tk.LEFT)
-        ttk.Button(out2, text="📉 γ vs drop age", command=self.plot_age).pack(side=tk.LEFT, padx=4)
+        ttk.Button(out2, text="💾 Drops CSV", command=self.save_drops).pack(side=tk.LEFT)
+        ttk.Button(out2, text="💾 Summary CSV", command=self.save_summary).pack(side=tk.LEFT, padx=4)
+        ttk.Button(out2, text="📋 Copy summary", command=self.copy_summary).pack(side=tk.LEFT, padx=4)
         ttk.Button(out2, text="💾 Save session", command=self.save_session).pack(side=tk.LEFT, padx=4)
         ttk.Button(out2, text="📂 Load session", command=self.load_session).pack(side=tk.LEFT, padx=4)
         self.lbl_cmc = tk.Label(self, text="", fg="blue", anchor="w", font=th.tkf("body", "bold"))
@@ -106,7 +120,7 @@ class BatchWindow(tk.Frame):
         out2.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=(0, 6))
         out.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=(0, 6))
         bot.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=4)
-        mid.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=8)
+        self.split.pack(side=tk.TOP, fill=tk.BOTH, expand=True, padx=8)
 
     def log(self, s):
         self.txt.insert(tk.END, time.strftime("%H:%M:%S ") + s + "\n"); self.txt.see(tk.END)
@@ -255,6 +269,15 @@ class BatchWindow(tk.Frame):
             return kids[0] if len(kids) == 1 else None
         return sel[0]
 
+    def _view(self, title):
+        """An empty frame in the plot area on the right of the panel (the plots used to open new windows)."""
+        for w in self.view_body.winfo_children():
+            w.destroy()
+        self.view_title.config(text=title)
+        f = tk.Frame(self.view_body, bg="#FFFFFF")
+        f.pack(fill=tk.BOTH, expand=True)
+        return f
+
     def show_drops(self):
         """List every fitted drop of the selected video; click a drop to see its contour and fitted profile."""
         path = self._selected_path()
@@ -264,7 +287,7 @@ class BatchWindow(tk.Frame):
         rms = float(self.v_rms.get()); good = [r for r in recs if r["rms_px"] <= rms]
         km = cpd.keep_mask([r["gamma_fit"] for r in good], 3.0 if self.v_mad.get() else None)
         kept_ids = set(id(r) for r, k in zip(good, km) if k)
-        win = tk.Toplevel(self); win.title("Drops — " + os.path.basename(path)); win.geometry("1100x760")
+        win = self._view("Drops of " + os.path.basename(path))
         info = tk.Label(win, text="click a drop to see its contour (green) and the fitted Young–Laplace profile (red)", anchor="w", justify="left", font=th.tkf("small", mono=True))
         info.pack(side=tk.TOP, fill=tk.X, padx=8, pady=(6, 0))
         left = tk.Frame(win); left.pack(side=tk.LEFT, fill=tk.Y, padx=6, pady=6)
@@ -313,7 +336,7 @@ class BatchWindow(tk.Frame):
         except Exception as e:
             messagebox.showinfo("DropYod", "matplotlib not available (%s)" % e, parent=self); return
         rms = float(self.v_rms.get()); sel = set(self.tree.selection())
-        win = tk.Toplevel(self); win.title("Surface tension versus drop age")
+        win = self._view("γ against drop age")
         fig = Figure(figsize=(6.4, 4.6), dpi=th.fig_dpi()); ax = fig.add_subplot(111)
         for f in self.files:
             if sel and f["path"] not in sel: continue
@@ -324,7 +347,7 @@ class BatchWindow(tk.Frame):
             if len(rr) >= 4 and a.max() - a.min() > 0.3:
                 lab += "  (%+.2f mN/m per s)" % np.polyfit(a, g, 1)[0]
             ax.plot(a, g, "o", ms=6, mec="white", mew=0.6, label=lab)
-        ax.set_xlabel("drop age at the analysed frame / s"); ax.set_ylabel("γ / mN m$^{-1}$"); ax.legend(fontsize=7, frameon=False)
+        ax.set_xlabel("drop age at the analysed frame / s"); ax.set_ylabel("γ / mN m$^{-1}$"); ax.legend(fontsize=9, frameon=False)
         ax.spines["top"].set_visible(False); ax.spines["right"].set_visible(False)
         ax.set_title("A negative slope means the surface is still adsorbing: slow the feed", fontsize=9); fig.tight_layout()
         c = FigureCanvasTkAgg(fig, master=win); c.draw(); c.get_tk_widget().pack(fill=tk.BOTH, expand=True); NavigationToolbar2Tk(c, win).update()
@@ -382,7 +405,7 @@ class BatchWindow(tk.Frame):
             from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
         except Exception as e:
             messagebox.showinfo("DropYod", "matplotlib not available (%s); numbers are in the log" % e, parent=self); return
-        win = tk.Toplevel(self); win.title("Surface-tension isotherm")
+        win = self._view("Isotherm and CMC")
         fig = Figure(figsize=(6, 4.5), dpi=th.fig_dpi(), constrained_layout=True); ax = fig.add_subplot(111)
         ax.errorbar(c, g, yerr=sd, fmt="o", ms=7, mfc="#2b6ca3", mec="white", mew=0.8, ecolor="#2b6ca3", capsize=3)
         ax.spines["top"].set_visible(False); ax.spines["right"].set_visible(False)

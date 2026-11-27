@@ -38,7 +38,7 @@ MODES = {
 VIDEO_TINT = "#FFFFFF"
 
 # one font scale for the whole app (CustomTkinter sizes; ttk / tk widgets get the matching point sizes in setup)
-SZ = dict(number=30, title=16, body=13, small=11)
+SZ = dict(number=32, title=17, body=14, small=12)
 TK_BODY = 10              # tk points that look like SZ["body"] (set in setup for the screen)
 EFF = [1.5]               # the size of one design pixel on this screen (the layout is drawn for 1920 px wide)
 _TKPX = [2.0]             # tk pixels per point on this screen
@@ -171,7 +171,7 @@ class LButton(ctk.CTkButton):
     """A Likit pill button that also understands the old calls of the main window: configure(style='Waiting.TButton')
     while it waits for clicks on the picture, configure(style='Accent.TButton') back, config(bg=, fg=) for toggles."""
 
-    def __init__(self, master, text="", command=None, kind="outline", height=34, width=0, font=None, color=None,
+    def __init__(self, master, text="", command=None, kind="outline", height=30, width=0, font=None, color=None,
                  hover=None, **kw):
         self.kind = kind
         fill, hover_, txt, border = KINDS[kind]

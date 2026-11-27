@@ -343,7 +343,7 @@ class VideoCAWindow(tk.Frame):
             ax.plot(t, [r["left"] for r in ok], ".", ms=4, color="#2979FF", label="left")
             ax.plot(t, [r["right"] for r in ok], ".", ms=4, color="#FF6D00", label="right")
             ax.plot(t, [r["mean"] for r in ok], "-", lw=1.5, color="#7C4DFF", label="mean")
-            ax.legend(fontsize=8, frameon=False, ncol=3)
+            ax.legend(fontsize=10, frameon=False, ncol=3)
         ax.set_xlabel("time / s"); ax.set_ylabel("contact angle / °")
         ax.set_title("%s — %s" % (os.path.basename(self.path or ""), self.prm.get("method", "")), fontsize=9)
         ax.spines["top"].set_visible(False); ax.spines["right"].set_visible(False)

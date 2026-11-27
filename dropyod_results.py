@@ -25,7 +25,7 @@ KINDS = {                       # kind: (title, colour of the card, text on it) 
     "none": ("No result yet", th.WHITE, th.INK_SOFT),
 }
 TABLE_INK = {"CA": th.MODES["CA"]["ink"], "ST": th.MODES["ST"]["ink"], "SA": th.MODES["SA"]["ink"], "SA_none": "#B91C1C"}
-SESSION_COLS = (("n", "#", 26), ("kind", "", 34), ("value", "Result", 150), ("video", "Video", 160))
+SESSION_COLS = (("n", "#", 22), ("kind", "", 28), ("value", "Result", 190), ("video", "Video", 200))
 # (how, frame and time are in the copied / saved table)
 N_TILES = 4
 SHORT = {"CA": "θ", "ST": "γ", "SA": "SA", "SA_none": "SA"}
@@ -42,12 +42,18 @@ class ResultsPanel(ctk.CTkFrame):
         body = self.body = ctk.CTkScrollableFrame(self, fg_color=th.CREAM, corner_radius=0,
                                                   scrollbar_button_color=th.SAND)
         body.pack(fill=tk.BOTH, expand=True)
+        # two columns when there is room (the latest result and the session | values over time), one when not
+        self.colA = tk.Frame(body, bg=th.CREAM)
+        self.colB = tk.Frame(body, bg=th.CREAM)
+        body.grid_columnconfigure(0, weight=1, uniform="c")
+        body.grid_columnconfigure(1, weight=0)
+        self.wide = None
         self.methods_text = methods_text
         self.rows = []                  # every result of the session: dict with the keys of SESSION_COLS + "data"
         self.current = None
 
-        th.label(body, "Results", th.SZ["title"], "bold").pack(anchor="w", padx=4, pady=(0, 6))
-        self.card = th.card(body, KINDS["none"][2], radius=18, border=False)
+        th.label(self.colA, "Results", th.SZ["title"], "bold").pack(anchor="w", padx=4, pady=(0, 6))
+        self.card = th.card(self.colA, KINDS["none"][2], radius=18, border=False)
         self.card.pack(fill=tk.X)
         self.lbl_kind = th.LLabel(self.card, text="", font=th.F(th.SZ["body"], "bold"), anchor="w")
         self.lbl_kind.pack(fill=tk.X, padx=16, pady=(12, 0))
@@ -69,10 +75,10 @@ class ResultsPanel(ctk.CTkFrame):
         self.tiles_box.grid_columnconfigure(1, weight=1, uniform="t")
         self.lbl_more = th.LLabel(self.card, text="", font=th.F(th.SZ["small"]), anchor="w", justify="left", text_color=th.INK_SOFT,
                                   wraplength=250)
-        self.lbl_warn = th.LLabel(body, text="", font=th.F(th.SZ["small"]), anchor="w", justify="left", fg_color="#FEF3C7",
+        self.lbl_warn = th.LLabel(self.colA, text="", font=th.F(th.SZ["small"]), anchor="w", justify="left", fg_color="#FEF3C7",
                                   text_color="#92400E", corner_radius=12, wraplength=255)
 
-        self.actions = tk.Frame(body, bg=th.CREAM)
+        self.actions = tk.Frame(self.colA, bg=th.CREAM)
         self.actions.pack(fill=tk.X, pady=(8, 0))
         btns = [("Copy result", self.copy_current)]
         if on_copy_image:
@@ -83,11 +89,11 @@ class ResultsPanel(ctk.CTkFrame):
             th.LButton(self.actions, t, cmd, "outline", height=30).grid(row=0, column=k, sticky="ew", padx=(0 if k == 0 else 4, 0))
             self.actions.grid_columnconfigure(k, weight=1, uniform="b")
         if on_append_csv:
-            th.LButton(body, "Append this result to a CSV file …", on_append_csv, "quiet", height=28).pack(fill=tk.X, pady=(6, 0))
+            th.LButton(self.colA, "Append this result to a CSV file …", on_append_csv, "quiet", height=28).pack(fill=tk.X, pady=(6, 0))
 
         # values over time of the last whole-video analysis (every frame, sliding angle, batch)
-        ot = self.over_card = th.card(body, th.WHITE, radius=18)
-        ot.pack(fill=tk.X, pady=(12, 0))
+        ot = self.over_card = th.card(self.colB, th.WHITE, radius=18)
+        ot.pack(fill=tk.BOTH, expand=True, pady=(0, 0))
         oh = tk.Frame(ot, bg=th.WHITE); oh.pack(fill=tk.X, padx=14, pady=(10, 2))
         th.label(oh, "Over time", th.SZ["title"], "bold").pack(side=tk.LEFT)
         self.lbl_series = th.LLabel(oh, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w")
@@ -96,10 +102,10 @@ class ResultsPanel(ctk.CTkFrame):
                                               "puts its values against time here.", font=th.F(th.SZ["small"]),
                                      text_color=th.INK_SOFT, anchor="w", justify="left", wraplength=500)
         self.series_hint.pack(fill=tk.X, padx=14, pady=(0, 10))
-        self.plot_box = tk.Frame(ot, bg=th.WHITE, height=th.PX(250))
+        self.plot_box = tk.Frame(ot, bg=th.WHITE, height=th.PX(300))
         self.plot_box.pack_propagate(False)
         tb = self.series_table_box = tk.Frame(ot, bg=th.WHITE)
-        self.stv = ttk.Treeview(tb, show="headings", height=7)
+        self.stv = ttk.Treeview(tb, show="headings", height=12)
         ssy = ttk.Scrollbar(tb, orient=tk.VERTICAL, command=self.stv.yview)
         self.stv.configure(yscrollcommand=ssy.set)
         ssy.pack(side=tk.RIGHT, fill=tk.Y)
@@ -111,7 +117,7 @@ class ResultsPanel(ctk.CTkFrame):
         self.series = None
         self._series_fig = None
 
-        sess = th.card(body, th.WHITE, radius=18)
+        sess = th.card(self.colA, th.WHITE, radius=18)
         sess.pack(fill=tk.BOTH, expand=True, pady=(12, 0))
         sh = tk.Frame(sess, bg=th.WHITE); sh.pack(fill=tk.X, padx=14, pady=(10, 4))
         th.label(sh, "This session", th.SZ["title"], "bold").pack(side=tk.LEFT)
@@ -121,7 +127,7 @@ class ResultsPanel(ctk.CTkFrame):
         self.tv = ttk.Treeview(box, columns=[c[0] for c in SESSION_COLS], show="headings", height=9)
         for key, name, wd in SESSION_COLS:
             self.tv.heading(key, text=name)
-            self.tv.column(key, width=wd, anchor="w" if key in ("value", "video") else "center",
+            self.tv.column(key, width=th.PX(wd), anchor="w" if key in ("value", "video") else "center",
                            stretch=key == "video")
         for kind in ("CA", "ST", "SA", "SA_none"):
             self.tv.tag_configure(kind, foreground=TABLE_INK[kind])
@@ -136,9 +142,26 @@ class ResultsPanel(ctk.CTkFrame):
             th.LButton(r2, t, cmd, "outline", height=28).grid(row=0, column=k, sticky="ew", padx=(0 if k == 0 else 4, 0))
             r2.grid_columnconfigure(k, weight=1, uniform="b")
         th.LButton(sess, "ⓘ  How it is calculated", self.show_methods, "quiet", height=28).pack(fill=tk.X, padx=12, pady=(0, 10))
+        self.set_wide(False)
         self.clear()
 
     # ------------------------------------------------------------------ card
+    def set_wide(self, wide):
+        """Two columns (result and session | over time) or one (stacked)."""
+        if wide == self.wide:
+            return
+        self.wide = wide
+        self.colA.grid_forget(); self.colB.grid_forget()
+        body = self.body
+        if wide:
+            body.grid_columnconfigure(1, weight=1, uniform="c")
+            self.colA.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+            self.colB.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        else:
+            body.grid_columnconfigure(1, weight=0, uniform="")
+            self.colA.grid(row=0, column=0, sticky="nsew")
+            self.colB.grid(row=1, column=0, sticky="nsew", pady=(12, 0))
+
     # ------------------------------------------------------------------ over time
     def show_series(self, kind, title, xlabel, x, curves, cols, rows, ylabel=""):
         """Values against time of one whole-video analysis. curves: (label, y values, colour, marker); cols: table
@@ -162,16 +185,16 @@ class ResultsPanel(ctk.CTkFrame):
         ax = fig.add_subplot(111)
         for label, y, color, marker in curves:
             ax.plot(x, y, marker, ms=3, color=color, label=label, lw=1.2)
-        ax.set_xlabel(xlabel, fontsize=8)
+        ax.set_xlabel(xlabel, fontsize=10)
         if ylabel:
-            ax.set_ylabel(ylabel, fontsize=8)
-        ax.tick_params(labelsize=7)
+            ax.set_ylabel(ylabel, fontsize=10)
+        ax.tick_params(labelsize=9)
         ax.ticklabel_format(axis="y", useOffset=False)      # 71.81, not +7.181e1 and 0.008
         ax.grid(alpha=0.25)
         for sp in ("top", "right"):
             ax.spines[sp].set_visible(False)
         if len(curves) > 1:
-            ax.legend(fontsize=7, frameon=False)
+            ax.legend(fontsize=9, frameon=False)
         self._series_fig = fig
         cv = FigureCanvasTkAgg(fig, master=self.plot_box)
         cv.draw()
