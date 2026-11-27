@@ -398,7 +398,7 @@ class DropYodApp:
     def _step_btn(self, parent, text, cmd, mode=None, kind="outline", **kw):
         if mode:
             m = th.MODES[mode]
-            b = th.LButton(parent, text, cmd, color=m["tile"], hover=m["hover"], height=28, **kw)
+            b = th.LButton(parent, text, cmd, color=m["tile"], hover=m["hover"], on=m.get("on"), height=28, **kw)
         else:
             b = th.LButton(parent, text, cmd, kind, height=24, **kw)
         b.pack(fill=tk.X, pady=3)
@@ -614,7 +614,7 @@ class DropYodApp:
         mode = th.MODES[m]
         for k, b in self.tabs.items():
             if k == m:
-                b.configure(fg_color=th.MODES[k]["tile"], hover_color=th.MODES[k]["hover"], text_color=th.WHITE)
+                b.configure(fg_color=th.MODES[k]["tile"], hover_color=th.MODES[k]["hover"], text_color=th.MODES[k].get("on", th.WHITE))
             else:
                 b.configure(fg_color=th.TAB_OFF, hover_color=th.TAB_OFF_HOVER, text_color=th.TAB_OFF_INK)
         for k, r in self.rails.items():
@@ -623,8 +623,8 @@ class DropYodApp:
             else:
                 r.pack_forget()
         self.rail_title.configure(text=f"{mode['name']}: steps")
-        self.tile_mode.configure(text=mode["icon"], fg_color=mode["tile"])
-        self.panel_tile.configure(text=mode["icon"], fg_color=mode["tile"])
+        self.tile_mode.configure(text=mode["icon"], fg_color=mode["tile"], text_color=mode.get("on", th.WHITE))
+        self.panel_tile.configure(text=mode["icon"], fg_color=mode["tile"], text_color=mode.get("on", th.WHITE))
         if m == "SA":
             self.open_sa_window()
         else:

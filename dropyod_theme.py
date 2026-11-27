@@ -41,6 +41,14 @@ CARD_SOLID = True          # result card filled with the method's colour (else a
 # Looks to choose from (saved in ~/.dropyod_look; also DROPYOD_LOOK=<name>). Each sets the colours, the font and
 # whether the result card is filled.
 LOOKS = {
+    # the user's choice (27 Nov 2026): Roboto, the Coral colours. Amber is light: dark text on it ("on").
+    "Coral": dict(font="Roboto", BAR="#0F766E", BAR_INK="#FFFFFF", BAR_SOFT="#99F6E4",
+                  INK="#1F2937", INK_SOFT="#6B7280", CREAM="#F4F9F8", PARCHMENT="#EEF5F4", SAND="#DCE7E5",
+                  SAGE="#10B981", TODO="#D1D5DB", BLUE="#0F766E", BLUE_INK="#0F766E", CARD_SOLID=False,
+                  TAB_OFF="#115E59", TAB_OFF_HOVER="#134E4A", TAB_OFF_INK="#FFFFFF",
+                  CA=("#FB7185", "#881337", "#FFE4E6", "#F43F5E", "#FFFFFF"),
+                  ST=("#FBBF24", "#713F12", "#FEF3C7", "#F59E0B", "#713F12"),
+                  SA=("#38BDF8", "#075985", "#E0F2FE", "#0EA5E9", "#FFFFFF")),
     "Clean": dict(font="Segoe UI Variable Text", BAR="#FFFFFF", BAR_INK="#111827", BAR_SOFT="#6B7280",
                   INK="#111827", INK_SOFT="#6B7280", CREAM="#F6F7F9", PARCHMENT="#F3F4F6", SAND="#E5E7EB",
                   SAGE="#16A34A", TODO="#D1D5DB", BLUE="#4F46E5", BLUE_INK="#4338CA", CARD_SOLID=False,
@@ -60,7 +68,7 @@ LOOKS = {
                   CA=("#1E88E5", "#0C447C", "#E3F0FB", "#1976D2"), ST=("#E0A100", "#633806", "#FFF6D6", "#C78F00"),
                   SA=("#2E9D5B", "#173404", "#E4F4EA", "#26844C")),
 }
-LOOK = ["Clean"]
+LOOK = ["Coral"]
 BAR_INK, BAR_SOFT = "#111827", "#6B7280"
 TAB_OFF, TAB_OFF_HOVER, TAB_OFF_INK = "#F3F4F6", "#E5E7EB", "#374151"
 
@@ -74,7 +82,7 @@ def saved_look():
                 name = fh.read().strip()
         except OSError:
             name = None
-    return name if name in LOOKS else "Clean"
+    return name if name in LOOKS else "Coral"
 
 
 def save_look(name):
@@ -93,8 +101,9 @@ def apply_look(name):
         g[k] = L[k]
     g["FONT"] = L["font"]
     for m in ("CA", "ST", "SA"):
-        tile, ink, tint, hover = L[m]
-        MODES[m].update(tile=tile, ink=ink, tint=tint, hover=hover)
+        tile, ink, tint, hover = L[m][:4]
+        on = L[m][4] if len(L[m]) > 4 else "#FFFFFF"       # text on the method's colour
+        MODES[m].update(tile=tile, ink=ink, tint=tint, hover=hover, on=on)
     KINDS.update({"primary": (MODES["CA"]["ink"] if name == "Clean" else INK, "#000000", WHITE, INK),
                   "outline": (WHITE, PARCHMENT, BLUE_INK, SAND), "quiet": ("transparent", PARCHMENT, INK, SAND),
                   "waiting": (GOLD, "#D97706", INK, GOLD), "on": (SAGE, SAGE, WHITE, SAGE)})
@@ -103,7 +112,7 @@ def apply_look(name):
                         "bg_sa": MODES["SA"]["tint"], "accent": BLUE, "text_res": INK})
 
 # one font scale for the whole app (CustomTkinter sizes; ttk / tk widgets get the matching point sizes in setup)
-SZ = dict(number=26, title=14, body=12, small=11)
+SZ = dict(number=28, title=15, body=13, small=12)
 TK_BODY = 10              # tk points that look like SZ["body"] (set in setup for the screen)
 EFF = [1.5]               # the size of one design pixel on this screen (the layout is drawn for 1920 px wide)
 _TKPX = [2.0]             # tk pixels per point on this screen
@@ -240,7 +249,7 @@ class LButton(ctk.CTkButton):
         self.kind = kind
         fill, hover_, txt, border = KINDS[kind]
         if color is not None:               # a main button in the colour of its method
-            fill, hover_, txt, border = color, hover or color, WHITE, color
+            fill, hover_, txt, border = color, hover or color, kw.pop("on", None) or WHITE, color
         hover = hover_
         self._own = (fill, hover, txt, border) if color is not None else None
         bg = kw.pop("bg_color", None)

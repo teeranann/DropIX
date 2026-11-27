@@ -54,7 +54,7 @@ class Step:
             self.circle.configure(text="✓", fg_color=th.SAGE, text_color=th.WHITE)
             self.card.configure(border_color=th.SAND)
         elif state == "current":
-            self.circle.configure(text=str(self.n), fg_color=color, text_color=th.WHITE)
+            self.circle.configure(text=str(self.n), fg_color=color, text_color=th.MODES[self.rail.mode].get("on", th.WHITE))
             self.card.configure(border_color=color)
         else:
             self.circle.configure(text=str(self.n), fg_color=th.TODO, text_color=th.INK)
