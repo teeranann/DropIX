@@ -19,7 +19,7 @@ import dropyod_ca as cca
 import dropyod_theme as th
 from dropyod_steps import StepRail
 
-th.apply_look(th.saved_look())         # colours and font of the chosen look, before anything is built
+th.apply_look("Coral")                 # colours and font (one look), before anything is built
 
 try: ctypes.windll.shcore.SetProcessDpiAwareness(1)
 except: pass
@@ -258,13 +258,6 @@ class DropYodApp:
         tk.Label(bar, text="DropYod", bg=th.BAR, fg=th.BAR_INK, font=(th._FAMILY[0], th.PT(18), "bold")).pack(side=tk.LEFT, padx=(18, 8), pady=8)
         tk.Label(bar, text="drop shape analysis", bg=th.BAR,
                  fg=th.BAR_SOFT, font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.LEFT, pady=(4, 0))
-        # the look (colours and font), applied on the next start
-        self.v_look = tk.StringVar(value=th.LOOK[0])
-        ctk.CTkOptionMenu(bar, variable=self.v_look, values=list(th.LOOKS), command=self._change_look, width=96, height=26,
-                          corner_radius=th.RAD, fg_color=th.TAB_OFF, button_color=th.TAB_OFF, button_hover_color=th.TAB_OFF_HOVER,
-                          text_color=th.TAB_OFF_INK, font=th.F(th.SZ["small"]), bg_color=th.BAR,
-                          dropdown_fg_color=th.WHITE, dropdown_text_color=th.INK).pack(side=tk.RIGHT, padx=(4, 16))
-        tk.Label(bar, text="Look", bg=th.BAR, fg=th.BAR_SOFT, font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.RIGHT)
         self.tabs = {}
         for k in ("SA", "ST", "CA"):
             m = th.MODES[k]
@@ -602,12 +595,6 @@ class DropYodApp:
                 rail.done(key, None, go_next=False)
         rail.done("measure", self.results.current["big"] if self.results.current else "done")
 
-    def _change_look(self, name):
-        th.save_look(name)
-        if messagebox.askyesno("DropYod", "Restart DropYod now with the look '%s'? (Results not saved are lost.)" % name):
-            import sys
-            os.execv(sys.executable, [sys.executable] + sys.argv)
-
     def set_method(self, m):
         """Show the steps of a method and its work area (sliding angle: its panel; the others: the two pictures)."""
         self.method = m
@@ -706,8 +693,8 @@ class DropYodApp:
         self._steps_measured(kind)
 
     # ------------------------------------------------------------------ values over time -> Results
-    def series_ca(self, records, video=None):
-        """Contact angle of every frame -> the Over time card."""
+    def series_ca(self, records, video=None, report=True):
+        """Contact angle of every frame -> the Over time card (report: also the mean as the result)."""
         ok = [r for r in records if r.get("ok")]
         if not ok or not hasattr(self, "results"):
             return
@@ -722,6 +709,8 @@ class DropYodApp:
                                   ("mean", [r["mean"] for r in ok], th.MODES["CA"]["tile"], "-")],
                                  ["frame", "t (s)", "θ left", "θ right", "θ mean", "base px", "height px"], rows,
                                  ylabel="θ / °")
+        if not report:
+            return
         a = np.array([r["mean"] for r in ok])
         self._report("CA", f"{a.mean():.1f}°", f"every frame: {len(ok)} of {len(records)} frames, s.d. {a.std():.2f}°",
                      [("first", f"{a[0]:.1f}°"), ("last", f"{a[-1]:.1f}°"), ("min / max", f"{a.min():.1f} / {a.max():.1f}°"),
@@ -1960,6 +1949,87 @@ class DropYodApp:
         self.draw_edge_scatter(self.edge_pts_global, self.img_scale_right, self.offset_x, self.offset_y)
         self._ca_show_fit(r)
         self.calc_contact_angle_final()
+        self.ca_over_time()
+
+    CA_TIME_FRAMES = 120          # θ over time measures at most about this many frames of a video (every n-th)
+
+    def _ca_prep(self):
+        """Frame (BGR) -> gray picture as in the main window: brightness / contrast, crop and turn."""
+        alpha = 1.0 + self.v_contrast.get() / 100.0
+        beta = self.v_bright.get()
+        box = self.last_crop_box
+        rot = float(getattr(self, "total_rotation", 0.0) or 0.0)
+
+        def prep(f):
+            img = cv2.convertScaleAbs(f, alpha=alpha, beta=beta)
+            if box is not None:
+                x1, y1, x2, y2 = box
+                img = img[y1:y2, x1:x2]
+            if abs(rot) > 1e-9:
+                h, w = img.shape[:2]
+                img = cv2.warpAffine(img, cv2.getRotationMatrix2D((w / 2, h / 2), rot, 1), (w, h),
+                                     borderMode=cv2.BORDER_REPLICATE)
+            return cca.to_gray(img)
+        return prep
+
+    def ca_over_time(self):
+        """θ against time: the contact angle of every n-th frame of the video with the crop, turn, baseline, drop box
+        and fit of the main window, in the background. The Over time card shows it; the result of the frame
+        measured stays the result. Not run again for the same video and settings."""
+        if not self.video_path or self.rotated_img is None:
+            return
+        n = int(getattr(self, "total_frames", 0) or 0)
+        if n < 2:
+            return
+        base = self._ca_baseline()
+        roi = self._ca_roi(base) if base is not None else None
+        method = self.fit_method.get()
+        key = (self.video_path, tuple(self.last_crop_box or ()), round(float(self.total_rotation or 0), 4), method,
+               None if base is None else (round(base[0], 1), round(base[1], 5)), roi,
+               self.v_contrast.get(), self.v_bright.get())
+        if key == getattr(self, "_ca_time_key", None):
+            return
+        self._ca_time_key = key
+        self._ca_time_gen = getattr(self, "_ca_time_gen", 0) + 1        # an older run still going is ignored
+        gen, every, prep = self._ca_time_gen, max(1, -(-n // self.CA_TIME_FRAMES)), self._ca_prep()
+        path, video = (self.temp_file or self.video_path), self.video_path     # the copy the main window reads
+        q = queue.Queue()
+        stop = lambda: gen != self._ca_time_gen
+
+        def work():
+            try:
+                recs, _info = cca.analyse_video(path, method, every, 0, None, base, prep, roi=roi, stop=stop,
+                                                progress=lambda p: q.put(("p", p)))
+                q.put(("done", recs))
+            except Exception as e:
+                q.put(("error", str(e)))
+
+        def poll():
+            if gen != self._ca_time_gen:
+                return
+            try:
+                while True:
+                    m = q.get_nowait()
+                    if m[0] == "p":
+                        self.rails["CA"].status("more", "θ over time: working … %d %%" % (100 * m[1]))
+                    elif m[0] == "error":
+                        self.rails["CA"].status("more", "θ over time: " + m[1][:60])
+                        return
+                    else:
+                        ok = [r for r in m[1] if r["ok"]]
+                        if ok:
+                            self.series_ca(m[1], video, report=False)
+                            self.rails["CA"].status("more", "θ over time: %d of %d frames" % (len(ok), len(m[1])))
+                        else:
+                            self.rails["CA"].status("more", "θ over time: no angle in the other frames")
+                        return
+            except queue.Empty:
+                pass
+            self.root.after(200, poll)
+
+        self.rails["CA"].status("more", "θ over time: working …")
+        threading.Thread(target=work, daemon=True).start()
+        self.root.after(200, poll)
 
     def compare_all_fits(self):
         """⚖ Every fit on the drop shown (or on the edge points edited with ✏ / 🧹), with the recommended one."""

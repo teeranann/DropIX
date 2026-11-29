@@ -41,8 +41,7 @@ MODES = {
 VIDEO_TINT = "#FFFFFF"
 CARD_SOLID = True          # result card filled with the method's colour (else a light tint with coloured text)
 
-# Looks to choose from (saved in ~/.dropyod_look; also DROPYOD_LOOK=<name>). Each sets the colours, the font and
-# whether the result card is filled.
+# The look of DropYod: the colours and the font (one look, Coral; no choice in the window since 29 Nov 2026).
 LOOKS = {
     # the user's choice (27 Nov 2026): Roboto, the Coral colours. Amber is light: dark text on it ("on").
     "Coral": dict(font="Roboto", BAR="#0F766E", BAR_INK="#FFFFFF", BAR_SOFT="#99F6E4",
@@ -52,46 +51,10 @@ LOOKS = {
                   CA=("#FB7185", "#881337", "#FFE4E6", "#F43F5E", "#FFFFFF"),
                   ST=("#FBBF24", "#713F12", "#FEF3C7", "#F59E0B", "#713F12"),
                   SA=("#38BDF8", "#075985", "#E0F2FE", "#0EA5E9", "#FFFFFF")),
-    "Clean": dict(font="Segoe UI Variable Text", BAR="#FFFFFF", BAR_INK="#111827", BAR_SOFT="#6B7280",
-                  INK="#111827", INK_SOFT="#6B7280", CREAM="#F6F7F9", PARCHMENT="#F3F4F6", SAND="#E5E7EB", LINE="#9CA3AF",
-                  SAGE="#16A34A", TODO="#D1D5DB", BLUE="#4F46E5", BLUE_INK="#4338CA", CARD_SOLID=False,
-                  TAB_OFF="#F3F4F6", TAB_OFF_HOVER="#E5E7EB", TAB_OFF_INK="#374151",
-                  CA=("#3B82F6", "#1E40AF", "#EFF6FF", "#2563EB"), ST=("#F59E0B", "#92400E", "#FFFBEB", "#D97706"),
-                  SA=("#10B981", "#065F46", "#ECFDF5", "#059669")),
-    "Soft": dict(font="Roboto", BAR="#2F3B52", BAR_INK="#FFFFFF", BAR_SOFT="#C7D0E0",
-                 INK="#27303F", INK_SOFT="#6B7385", CREAM="#F4F2EE", PARCHMENT="#EFECE6", SAND="#E2DED6", LINE="#A8A29E",
-                 SAGE="#4C9A73", TODO="#D6D1C8", BLUE="#3E6FA8", BLUE_INK="#2F5A8C", CARD_SOLID=True,
-                 TAB_OFF="#3B4963", TAB_OFF_HOVER="#46567A", TAB_OFF_INK="#FFFFFF",
-                 CA=("#4A8FC7", "#24527A", "#E8F1F8", "#3D7BAE"), ST=("#D4973B", "#7A4E12", "#FAF0DF", "#BD8430"),
-                 SA=("#4C9A73", "#255238", "#E6F2EB", "#3F8562")),
-    "Likit": dict(font="Sarabun", BAR="#1B2A4A", BAR_INK="#FFFFFF", BAR_SOFT="#C9A227",
-                  INK="#1B2A4A", INK_SOFT="#5C6370", CREAM="#FAF6EC", PARCHMENT="#F2ECDD", SAND="#E5DCC8", LINE="#B8A77F",
-                  SAGE="#5B8C5A", TODO="#DDD3BE", BLUE="#1E88E5", BLUE_INK="#185FA5", CARD_SOLID=False,
-                  TAB_OFF="#283A61", TAB_OFF_HOVER="#33497A", TAB_OFF_INK="#FFFFFF",
-                  CA=("#1E88E5", "#0C447C", "#E3F0FB", "#1976D2"), ST=("#E0A100", "#633806", "#FFF6D6", "#C78F00"),
-                  SA=("#2E9D5B", "#173404", "#E4F4EA", "#26844C")),
 }
 LOOK = ["Coral"]
 BAR_INK, BAR_SOFT = "#111827", "#6B7280"
 TAB_OFF, TAB_OFF_HOVER, TAB_OFF_INK = "#F3F4F6", "#E5E7EB", "#374151"
-
-
-def saved_look():
-    import os
-    name = os.environ.get("DROPYOD_LOOK")
-    if not name:
-        try:
-            with open(os.path.join(os.path.expanduser("~"), ".dropyod_look"), encoding="utf-8") as fh:
-                name = fh.read().strip()
-        except OSError:
-            name = None
-    return name if name in LOOKS else "Coral"
-
-
-def save_look(name):
-    import os
-    with open(os.path.join(os.path.expanduser("~"), ".dropyod_look"), "w", encoding="utf-8") as fh:
-        fh.write(name)
 
 
 def apply_look(name):
