@@ -56,6 +56,26 @@ START_TILT_MAX = 30.0           # deg: the stage line, until first found, is at 
 EDGE_MARGIN = 6.0               # px: a contact point closer than this to the edge of the picture is not trusted
 OUT_OF_VIEW = "drop partly out of the picture"
 SOURCES = ("Auto", "Picture", "Table log", "Speed")
+# what each choice is (shown in the window next to it and on the result)
+METHOD_INFO = {
+    "contact": "Contact line (ISO 19403-7): follows the two points where the drop meets the stage. SA = the tilt "
+               "when both have moved 1 mm.",
+    "brightness": "Brightness jump (ACS Omega 2022): SA = the tilt when the picture over the stage brightens as the "
+                  "drop leaves. Reads high for drops that slide slowly.",
+}
+SOURCE_INFO = {
+    "Auto": "the table log of DSA Camera if there is one, else the stage edge in the picture.",
+    "Picture": "the tilt of the stage edge, measured in every frame.",
+    "Table log": "the table angle DSA Camera saved with the video (_times.csv).",
+    "Speed": "the start time and stage speed (°/s) typed in More settings.",
+}
+
+
+def method_note(res):
+    """One line on how this sliding angle was found."""
+    key = "contact" if str(res.get("sa_method", "")).startswith("contact") else "brightness"
+    src = res.get("source", "")
+    return METHOD_INFO[key] + ("  Tilt from %s: %s" % (src, SOURCE_INFO[src]) if src in SOURCE_INFO else "")
 G = 9.80665
 
 

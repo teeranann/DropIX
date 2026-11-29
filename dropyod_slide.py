@@ -92,6 +92,17 @@ class SlidingAngleWindow(tk.Frame):
         self.lbl_scale = tk.Label(r1, text="(empty = from the video)", bg=bg, fg="#64748B")
         self.lbl_scale.pack(side=tk.LEFT, padx=4)
 
+        # how the SA is found with the choices above (changes with them)
+        self.lbl_how = tk.Label(top, text="", bg=bg, fg="#475569", anchor="w", justify="left", wraplength=th.PX(1000))
+        self.lbl_how.pack(fill=tk.X, pady=(4, 0))
+
+        def show_how(*_a):
+            src = self.v_source.get()
+            self.lbl_how.config(text="ⓘ  " + sa.METHOD_INFO["contact" if self.v_contact.get() else "brightness"]
+                                + "   Tilt from %s: %s" % (src, sa.SOURCE_INFO.get(src, "")))
+        self.v_source.trace_add("write", show_how)
+        self.v_contact.trace_add("write", show_how)
+        show_how()
         more = tk.Frame(top, bg=bg)
         self._more_open = False
 
@@ -139,8 +150,17 @@ class SlidingAngleWindow(tk.Frame):
         ttk.Combobox(rr, textvariable=self.v_track, values=TRACK_METHODS, width=11, state="readonly").pack(side=tk.LEFT, padx=(0, 14))
         tk.Label(rr, text="angles with", bg=bg).pack(side=tk.LEFT, padx=(0, 4))
         ttk.Combobox(rr, textvariable=self.v_angle, values=cca.METHODS, width=17, state="readonly").pack(side=tk.LEFT)
-        tk.Label(more, text="Tilt Auto: the table log of DSA Camera, else the edge of the stage. γ, ρ: Furmidge check.",
-                 bg=bg, fg="#64748B", anchor="w").pack(fill=tk.X, pady=(2, 0))
+        lbl_fits = tk.Label(more, text="", bg=bg, fg="#64748B", anchor="w", justify="left", wraplength=th.PX(1000))
+        lbl_fits.pack(fill=tk.X, pady=(2, 0))
+
+        def show_fits(*_a):
+            lbl_fits.config(text=("Track with %s: %s\nAngles with %s: %s\nγ, ρ: for the Furmidge check of "
+                                  "the force that holds the drop.") % (
+                self.v_track.get(), cca.METHOD_INFO.get(self.v_track.get(), ""),
+                self.v_angle.get(), cca.METHOD_INFO.get(self.v_angle.get(), "")))
+        self.v_track.trace_add("write", show_fits)
+        self.v_angle.trace_add("write", show_fits)
+        show_fits()
 
         out = tk.Frame(self); out.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=(0, 8))
         ttk.Button(out, text="💾 Save CSV", command=self.save_csv).pack(side=tk.LEFT)

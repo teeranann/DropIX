@@ -462,8 +462,8 @@ class DropYodApp:
         self.lbl_fit_info = th.LLabel(s.body, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w",
                                       justify="left", wraplength=250)
         self.lbl_fit_info.pack(fill=tk.X, pady=(4, 0))
-        self.fit_method.trace_add("write", lambda *a: self.lbl_fit_info.configure(text=cca.METHOD_INFO.get(self.fit_method.get(), "")))
-        self.lbl_fit_info.configure(text=cca.METHOD_INFO.get(self.fit_method.get(), ""))
+        self.fit_method.trace_add("write", lambda *a: self.lbl_fit_info.configure(text="Fit: " + cca.METHOD_INFO.get(self.fit_method.get(), "")))
+        self.lbl_fit_info.configure(text="Fit: " + cca.METHOD_INFO.get(self.fit_method.get(), ""))
         cr = self._fold(s.body, "Crop first", th.WHITE)
         self._note(cr, "Drag a box on the video, then:")
         self._step_btn(cr, "✂  Crop", self.do_crop)
@@ -481,6 +481,8 @@ class DropYodApp:
         self._step_btn(man, "5  Fit the edge", self.fit_edge)
         self._step_btn(man, "6  Calculate the angle", self.calc_contact_angle_final)
         s = rail.add("more", "Every frame · compare fits", "θ over time", optional=True)
+        self._note(s.body, "θ over time runs by itself after a measurement. Every frame: more settings. "
+                           "Compare fits: every fit on the frame shown, with the one recommended.")
         self._step_btn(s.body, "🎞  Every frame …", self.open_video_ca_window)
         self._step_btn(s.body, "⚖  Compare fits", self.compare_all_fits)
         self._save_step(rail)
@@ -514,17 +516,19 @@ class DropYodApp:
         self.ent_b = self._entry(ab, "b", "-2.636")
         s = rail.add("measure", "Measure the surface tension", "Young–Laplace fit")
         self._step_btn(s.body, "Fit Young–Laplace profile", self.calc_yl_fit, "ST")
+        self._note(s.body, cpd.METHOD_INFO["Young–Laplace fit"])
         self._step_btn(s.body, "Two-diameter (DE, DS)", self.calc_st)
-        self._note(s.body, "Two-diameter needs a scale (step 4).")
+        self._note(s.body, cpd.METHOD_INFO["Two-diameter"])
         s = rail.add("every", "Every frame: γ over time", "dynamic γ",
                      optional=True)
-        self._note(s.body, "Uses the crop of step 3.")
+        self._note(s.body, cpd.METHOD_INFO["Every frame"] + " Uses the crop of step 3.")
         self.ent_st_every = self._entry(s.body, "every n-th frame", "1", 70)
         self.btn_st_every = self._step_btn(s.body, "🎞  Every frame", self.st_every_frame)
         self._step_btn(s.body, "■  Stop", lambda: setattr(self, "_st_stop", True))
         self.lbl_st_every = th.LLabel(s.body, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w")
         self.lbl_st_every.pack(fill=tk.X)
         s = rail.add("batch", "Many videos → isotherm / CMC", "γ–ln c, CMC", optional=True)
+        self._note(s.body, cpd.METHOD_INFO["Batch"])
         self._step_btn(s.body, "📊  Batch …", self.open_batch_window)
         self._save_step(rail)
         rail.point_next()
@@ -538,7 +542,13 @@ class DropYodApp:
         ctk.CTkSwitch(s.body, text="Contact line (ISO 19403-7)",
                       variable=self.v_sa_contact, font=th.F(th.SZ["small"]), text_color=th.INK,
                       progress_color=th.MODES["SA"]["tile"]).pack(anchor="w", pady=4)
-        self._note(s.body, "More settings: top of the panel.")
+        import dropyod_sa as sa
+        how = th.LLabel(s.body, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w", justify="left",
+                        wraplength=250)
+        how.pack(fill=tk.X, pady=(2, 4))
+        show_how = lambda *a: how.configure(text=sa.METHOD_INFO["contact" if self.v_sa_contact.get() else "brightness"])
+        self.v_sa_contact.trace_add("write", show_how); show_how()
+        self._note(s.body, "Tilt and more settings: top of the panel.")
         self._step_btn(s.body, "OK ✓", lambda: rail.done("settings", "contact line" if self.v_sa_contact.get() else "brightness only"))
         s = rail.add("find", "Find the sliding angle", "the tilt when the drop rolls off")
         self._step_btn(s.body, "▶  Find SA", self._sa_run, "SA")
@@ -683,13 +693,13 @@ class DropYodApp:
         else:
             self.lbl_scale_left.config(text="no scale", fg="#94A3B8")
 
-    def _report(self, kind, big, sub="", details=(), warnings=(), value="", how="", data=None):
+    def _report(self, kind, big, sub="", details=(), warnings=(), value="", how="", data=None, note=""):
         """A result to the Results column (and its session table), with the video, frame and time shown now."""
         if not hasattr(self, "results"):
             return
         self.results.show(kind, big, sub, details, warnings, value=value, how=how,
                           video=os.path.basename(self.video_path) if self.video_path else "",
-                          frame=self.current_frame_var.get(), t=self.current_time_var.get(), data=data)
+                          frame=self.current_frame_var.get(), t=self.current_time_var.get(), data=data, note=note)
         self._steps_measured(kind)
 
     # ------------------------------------------------------------------ values over time -> Results
@@ -715,7 +725,7 @@ class DropYodApp:
         self._report("CA", f"{a.mean():.1f}°", f"every frame: {len(ok)} of {len(records)} frames, s.d. {a.std():.2f}°",
                      [("first", f"{a[0]:.1f}°"), ("last", f"{a[-1]:.1f}°"), ("min / max", f"{a.min():.1f} / {a.max():.1f}°"),
                       ("frames", f"{len(ok)} / {len(records)}")], value=f"{a.mean():.1f}° (mean of {len(ok)} frames)",
-                     how="every frame")
+                     how="every frame", note="Every frame: the same fit on each frame; the mean is shown.")
         self.rails["CA"].done("more", f"{len(ok)} frames", go_next=False)
 
     def series_st(self, records, title, xkey="t", xlabel="time / s"):
@@ -807,7 +817,8 @@ class DropYodApp:
                                      f"{gm.std():.2f} mN/m",
                                      [("first", f"{gm[0]:.2f} mN/m"), ("last", f"{gm[-1]:.2f} mN/m"),
                                       ("min / max", f"{gm.min():.2f} / {gm.max():.2f}"), ("frames", f"{len(ok)} / {len(recs)}")],
-                                     value=f"{gm.mean():.2f} mN/m (mean of {len(ok)} frames)", how="every frame")
+                                     value=f"{gm.mean():.2f} mN/m (mean of {len(ok)} frames)", how="every frame",
+                                     note=cpd.METHOD_INFO["Every frame"])
                         self.rails["ST"].done("every", f"{len(ok)} frames", go_next=False)
                     return
         except queue.Empty:
@@ -843,7 +854,8 @@ class DropYodApp:
         how = "ISO 19403-7 roll-off" if "ISO" in res["sa_method"] else res["sa_method"].split(":")[0]
         self.results.show("SA" if ok else "SA_none", big, res["sa_method"], details, res["warnings"], value=big, how=how,
                           video=os.path.basename(res["path"]), frame=str(res["sa_frame"] + 1) if ok else "",
-                          t=f"{res['t'][res['sa_frame']]:.2f} s" if ok else "", data=sa.batch_row(res["path"], res), add=add)
+                          t=f"{res['t'][res['sa_frame']]:.2f} s" if ok else "", data=sa.batch_row(res["path"], res), add=add,
+                          note=sa.method_note(res))
         rail = self.rails["SA"]
         rail.done("video", os.path.basename(res["path"]), go_next=False)       # the video the panel analysed
         if add:
@@ -1485,7 +1497,8 @@ class DropYodApp:
                      [("De", f"{de_px / self.scale_factor:.3f} mm"), ("Ds", f"{ds_px / self.scale_factor:.3f} mm"),
                       ("S = Ds/De", f"{S:.4f}"), ("1/H", f"{val_a}·S^{val_b}"), ("Δρ", f"{drho:g} kg/m³"),
                       ("scale", f"{self.scale_factor:.2f} px/mm")],
-                     value=f"{gamma:.2f} mN/m", how="two-diameter", data=self.export_data_st)
+                     value=f"{gamma:.2f} mN/m", how="two-diameter", data=self.export_data_st,
+                     note=cpd.METHOD_INFO["Two-diameter"])
 
     # --- CA ---
     def apply_baseline(self):
@@ -2438,7 +2451,7 @@ class DropYodApp:
         details = [("fit", method), ("fit rms", f"{rms:.2f} px"), ("base", mm(wpx)), ("height", mm(hpx))]
         self._report("CA", f"{Avg:.1f}°", f"left {L:.1f}°    right {R:.1f}°", details,
                      [r["message"]] if r.get("message") else [], value=f"{Avg:.1f}° (L {L:.1f}, R {R:.1f})", how=method,
-                     data=self.export_data_ca)
+                     data=self.export_data_ca, note=f"{method}: " + cca.METHOD_INFO.get(method, ""))
 
     # --- EXPORT ---
     # --- DropYod: needle scale, Young–Laplace fit, batch, CSV ---
@@ -2514,7 +2527,8 @@ class DropYodApp:
                       ("De / Ds / S", f"{res['DE_mm']:.3f} / {res['DS_mm']:.3f} mm / {res['S']:.3f}"),
                       ("two-diameter", f"{res['gamma_A_exact']:.2f} (exact a, b), {res['gamma_A_goy']:.2f} (Goy 2017) mN/m"),
                       ("Δρ", f"{drho:g} kg/m³"), ("scale", f"{res['px_per_mm']:.2f} px/mm (needle {od:g} mm)")],
-                     value=f"{res['gamma_fit']:.2f} mN/m", how="Young–Laplace fit", data=self.export_data_st)
+                     value=f"{res['gamma_fit']:.2f} mN/m", how="Young–Laplace fit", data=self.export_data_st,
+                     note=cpd.METHOD_INFO["Young–Laplace fit"])
 
     def _result_block(self, lines, size=10, gap=None):
         """Result text at the top right of the result canvas, on a white panel so that it stays readable over the image."""
@@ -2565,7 +2579,8 @@ class DropYodApp:
         self._report("ST", f"{gamma:.2f} mN/m", "two-diameter (DE, DS), sub-pixel outline",
                      [("De", f"{DE_mm:.3f} mm"), ("Ds", f"{DS_mm:.3f} mm"), ("S = Ds/De", f"{S:.4f}"),
                       ("1/H", f"{val_a}·S^{val_b}"), ("Δρ", f"{drho:g} kg/m³"), ("scale", f"{self.scale_factor:.2f} px/mm")],
-                     value=f"{gamma:.2f} mN/m", how="two-diameter", data=self.export_data_st)
+                     value=f"{gamma:.2f} mN/m", how="two-diameter", data=self.export_data_st,
+                     note=cpd.METHOD_INFO["Two-diameter"])
         return True
 
     def append_csv(self):

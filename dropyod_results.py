@@ -61,6 +61,7 @@ class ResultsPanel(ctk.CTkFrame):
         self.lbl_big.pack(fill=tk.X, padx=16)
         self.lbl_sub = th.LLabel(self.card, text="", font=th.F(th.SZ["body"]), anchor="w", justify="left", wraplength=250)
         self.lbl_sub.pack(fill=tk.X, padx=16, pady=(0, 10))
+        self.lbl_note = th.LLabel(self.card, text="", font=th.F(th.SZ["small"]), anchor="w", justify="left", wraplength=250)
         self.tiles_box = tk.Frame(self.card)
         self.tiles = []
         for k in range(N_TILES):
@@ -240,20 +241,24 @@ class ResultsPanel(ctk.CTkFrame):
         self.current = None
         self._card("none", "–", text, [], [])
 
-    def _card(self, kind, big, sub, details, warnings):
+    def _card(self, kind, big, sub, details, warnings, note=""):
         title, card, txt = KINDS.get(kind, KINDS["none"])
         if not th.CARD_SOLID and kind in th.MODES:            # a light tint with the number in the method's colour
             card, txt = th.MODES[kind]["tint"], th.MODES[kind]["ink"]
         soft = "#EEF2F7" if txt == th.WHITE else th.INK_SOFT
         self.card.configure(fg_color=card)
         self.tiles_box.configure(bg=card)
-        for w in (self.lbl_kind, self.lbl_big, self.lbl_sub, self.lbl_more):
+        for w in (self.lbl_kind, self.lbl_big, self.lbl_sub, self.lbl_more, self.lbl_note):
             w.configure(fg_color=card)
         self.lbl_kind.configure(text=title, text_color=soft)
         self.lbl_big.configure(text=big, text_color=txt)
         self.lbl_sub.configure(text=sub, text_color=soft if txt == th.WHITE else th.INK_SOFT)
         self.lbl_more.configure(text_color=soft)
         tiles, more = details[:N_TILES], details[N_TILES:]
+        self.lbl_note.pack_forget()
+        if note:                                    # how the value was found (the method, in one or two lines)
+            self.lbl_note.configure(text="ⓘ  " + note, text_color=soft)
+            self.lbl_note.pack(fill=tk.X, padx=16, pady=(0, 10), after=self.lbl_sub)
         self.tiles_box.pack_forget()
         self.lbl_more.pack_forget()
         if tiles:
@@ -275,12 +280,13 @@ class ResultsPanel(ctk.CTkFrame):
             self.lbl_warn.pack_forget()
 
     def show(self, kind, big, sub="", details=(), warnings=(), value="", how="", video="", frame="", t="", data=None,
-             add=True):
+             add=True, note=""):
         """A result: kind CA / ST / SA / none; big: the number as text; sub: one line under it; details: (name, value)
         pairs; warnings: strings. add: also a row of the session table (value, how, video, frame, t; data: the numbers
         for the CSV)."""
-        self._card(kind, big, sub, list(details), list(warnings))
-        self.current = dict(kind=kind, big=big, sub=sub, details=list(details), warnings=list(warnings), value=value or big,
+        self._card(kind, big, sub, list(details), list(warnings), note)
+        self.current = dict(kind=kind, big=big, sub=sub, details=list(details), warnings=list(warnings), note=note,
+                            value=value or big,
                             how=how or sub, video=video, frame=frame, time=t, data=dict(data or {}),
                             clock=time.strftime("%H:%M:%S"))
         if add:
@@ -297,7 +303,7 @@ class ResultsPanel(ctk.CTkFrame):
         if sel:
             r = self.rows[int(sel[0])]
             self.current = r
-            self._card(r["kind"], r["big"], r["sub"], r["details"], r["warnings"])
+            self._card(r["kind"], r["big"], r["sub"], r["details"], r["warnings"], r.get("note", ""))
 
     # ------------------------------------------------------------------ output
     @staticmethod

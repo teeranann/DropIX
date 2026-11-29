@@ -93,6 +93,11 @@ class VideoCAWindow(tk.Frame):
             tk.Label(r1, text=lbl, bg=bg).pack(side=tk.LEFT, padx=(4, 2))
             ttk.Entry(r1, textvariable=var, width=wd).pack(side=tk.LEFT)
         tk.Label(r1, text="(empty = to the end)", bg=bg, fg="#666").pack(side=tk.LEFT, padx=4)
+        lbl_fit = tk.Label(top, text="", bg=bg, fg="#475569", anchor="w", justify="left")
+        lbl_fit.pack(fill=tk.X, pady=(0, 3))
+        show_fit = lambda *a: lbl_fit.config(text="ⓘ  %s: %s" % (self.v_method.get(), cca.METHOD_INFO.get(self.v_method.get(), "")))
+        self.v_method.trace_add("write", show_fit)
+        show_fit()
         r2 = tk.Frame(top, bg=bg); r2.pack(fill=tk.X, pady=3)
         tk.Label(r2, text="Baseline", bg=bg).pack(side=tk.LEFT)
         has_main = self.app is not None and getattr(self.app, "baseline_params", None) is not None

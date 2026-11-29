@@ -40,17 +40,18 @@ METHODS = ("Young-Laplace", "Young-Laplace L/R", "Parabola", "Polynomial", "Robu
            "Height-width")
 # what each fit is, for the window and the README (Kruss DSA4 names in brackets)
 METHOD_INFO = {
-    "Young-Laplace": "whole outline fitted with the Young-Laplace equation (gravity included): most accurate for a "
-                     "symmetric drop of any size [Young-Laplace / sessile drop fitting]",
-    "Young-Laplace L/R": "Young-Laplace fitted to the left and to the right half on their own: asymmetric drops "
-                         "(tilted plate, advancing / receding)",
-    "Parabola": "quadratic along the edge near each contact point, sides apart [tangent method]",
-    "Polynomial": "robust cubic along a longer piece of edge near each contact point, sides apart [Tangent-2]",
-    "Robust": "quadratic as Parabola with outlier weights (Tukey), a little longer piece of edge",
-    "Conic L/R": "ellipse (conic) fitted to each half of the outline on its own [Tangent-1]",
-    "Ellipse": "one ellipse through the whole outline [Ellipse]: reads low on big, flattened drops",
-    "Circle": "spherical cap (no gravity) [Circle]: only small drops",
-    "Height-width": "from height and base width of a spherical cap [Height-width]: only small drops",
+    "Young-Laplace": "Fits the whole outline to the Young–Laplace equation, gravity included. Most accurate for "
+                     "any drop size. Recommended. [DSA4: Young-Laplace]",
+    "Young-Laplace L/R": "Young–Laplace on the left and the right half apart. For drops that are not symmetric: "
+                         "tilted stage, advancing / receding.",
+    "Parabola": "A parabola along the edge near each contact point, left and right apart. [DSA4: Tangent]",
+    "Polynomial": "A cubic along a longer piece of edge near each contact point, stray points count less. "
+                  "[DSA4: Tangent-2]",
+    "Robust": "Like Parabola, but stray edge points count less (Tukey weights).",
+    "Conic L/R": "An ellipse fitted to each half of the outline on its own. [DSA4: Tangent-1]",
+    "Ellipse": "One ellipse through the whole outline. Reads low on big, flattened drops. [DSA4: Ellipse]",
+    "Circle": "A spherical cap, no gravity. Small drops only. [DSA4: Circle]",
+    "Height-width": "θ from the height and base width of a spherical cap. Small drops only. [DSA4: Height-width]",
 }
 POLY_SPAN = 0.2         # Polynomial: piece of edge used, as a fraction of the drop size (tested 0.12-0.3)
 LOCAL_METHODS = ("Parabola", "Robust", "Polynomial", "Height-width")

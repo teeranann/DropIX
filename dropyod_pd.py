@@ -26,6 +26,16 @@ import cv2
 from scipy.integrate import solve_ivp
 from scipy.optimize import least_squares
 
+# what each way of measuring the surface tension is (shown in the window next to it and on the result)
+METHOD_INFO = {
+    "Young–Laplace fit": "Fits the whole outline of the hanging drop to the Young–Laplace equation: γ and the Bond "
+                         "number. Scale from the needle in the same picture. Recommended.",
+    "Two-diameter": "γ from two widths: the widest (DE) and the one DE above the bottom (DS), with the Bashforth–Adams "
+                    "table fit. A quick check; needs a scale.",
+    "Every frame": "The Young–Laplace fit on every frame: γ against time (dynamic surface tension).",
+    "Batch": "Every drop in many videos at one drop age; γ against ln c gives the CMC and the surface excess.",
+}
+
 G = 9.81
 R_GAS = 8.314
 N_A = 6.022e23
