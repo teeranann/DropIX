@@ -25,6 +25,7 @@ try: ctypes.windll.shcore.SetProcessDpiAwareness(1)
 except: pass
 
 # --- Theme ---
+APP_VERSION = "1.0"
 APP_TITLE = "DropIX — drop shape analysis software V.1.0 (contact angle · sliding angle · surface tension) (Copyright © 2026)"
 CANVAS_W = 900
 CANVAS_H = int(CANVAS_W * 3 / 4)
@@ -177,6 +178,8 @@ class DropIXApp:
         tk.Label(bar, text="DropIX", bg=th.BAR, fg=th.BAR_INK, font=(th._FAMILY[0], th.PT(18), "bold")).pack(side=tk.LEFT, padx=(18, 8), pady=8)
         tk.Label(bar, text="drop shape analysis", bg=th.BAR,
                  fg=th.BAR_SOFT, font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.LEFT, pady=(4, 0))
+        th.LButton(bar, "ⓘ  About", self.show_about, color=th.BAR, hover="#115E59",
+                   height=28).pack(side=tk.RIGHT, padx=(0, 14), pady=6)
 
         # === left: choose the method first (top), then its numbered steps ===
         self.rail_box = tk.Frame(R, bg=th.CREAM, width=th.PX(370))
@@ -2026,6 +2029,46 @@ class DropIXApp:
             w.path = self.video_path          # a new video in the main window, nothing analysed here yet
             w._open_video()
         self._show_view("sa")
+
+    def show_about(self):
+        """About DropIX: the name (Drop Image eXplorer), version, what it measures, history, author and licence."""
+        old = getattr(self, "_about", None)
+        if old is not None and old.winfo_exists():
+            old.lift(); old.focus_force(); return
+        w = self._about = tk.Toplevel(self.root, bg=th.WHITE)
+        w.title("About DropIX"); w.resizable(False, False); w.transient(self.root)
+        fam = th._FAMILY[0]
+        box = tk.Frame(w, bg=th.WHITE); box.pack(padx=th.PX(28), pady=(th.PX(22), th.PX(16)))
+        tk.Label(box, text="DropIX", bg=th.WHITE, fg=th.BAR, font=(fam, th.PT(26), "bold")).pack(anchor="w")
+        # the name: Drop Image eXplorer, with the I and the X of the name standing out
+        row = tk.Frame(box, bg=th.WHITE); row.pack(anchor="w", pady=(0, th.PX(10)))
+        for txt, hi in (("Drop ", False), ("I", True), ("mage e", False), ("X", True), ("plorer", False)):
+            tk.Label(row, text=txt, bg=th.WHITE, fg=th.BAR if hi else th.INK, bd=0, padx=0,
+                     font=(fam, th.PT(16), "bold" if hi else "normal")).pack(side=tk.LEFT)
+        lines = [
+            ("drop shape analysis software  ·  version %s" % APP_VERSION, th.INK, "normal"),
+            ("Contact angle  ·  sliding angle  ·  surface tension, from pictures and videos of drops", th.INK, "normal"),
+            ("", None, None),
+            ("Formerly DropYod / YodYod; the successor of CASTA v2 (Contact Angle & Surface Tension Analyzer).",
+             th.INK_SOFT, "normal"),
+            ("", None, None),
+            ("Copyright © 2026 Teeranan Nongnual", th.INK, "bold"),
+            ("Department of Chemistry, Faculty of Science, Burapha University, Thailand", th.INK_SOFT, "normal"),
+            ("Software: PolyForm Noncommercial 1.0.0  ·  documentation and images: CC BY-NC 4.0", th.INK_SOFT, "normal"),
+            ("If you use DropIX in your work, please cite it (CITATION.cff).", th.INK_SOFT, "normal"),
+        ]
+        for txt, fg, wt in lines:
+            if not txt:
+                tk.Frame(box, bg=th.WHITE, height=th.PX(6)).pack(); continue
+            tk.Label(box, text=txt, bg=th.WHITE, fg=fg, font=(fam, th.PT(th.SZ["body"]), wt),
+                     justify=tk.LEFT).pack(anchor="w")
+        th.LButton(w, "Close", w.destroy, "outline", height=30, width=110).pack(pady=(0, th.PX(18)))
+        w.bind("<Escape>", lambda e: w.destroy())
+        w.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - w.winfo_width()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - w.winfo_height()) // 3
+        w.geometry("+%d+%d" % (max(0, x), max(0, y)))
+        w.focus_force()
 
     def open_guide(self, mode):
         """Read more: the page of how a method works, in the middle (Back returns to the method's own view)."""
