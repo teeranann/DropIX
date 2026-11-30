@@ -56,87 +56,6 @@ RHO_AIR = 1.2
 DELTA_RHO = RHO_LIQUID - RHO_AIR
 
 # Shown by 'How it is calculated' in the Results column
-METHODS_TEXT = (
-    "=== 1. SURFACE TENSION (Pendant Drop) ===\n"
-    "Method: Selected Plane (Andreas et al. / Misak)\n"
-    "Equation: γ = (Δρ · g · De²) / H\n"
-    "   • γ (Gamma): Surface Tension [mN/m]\n"
-    "   • Δρ: Density difference (Liquid - Air) [kg/m³]\n"
-    "   • g: Gravity (9.81 m/s²)\n"
-    "   • De: Equatorial Diameter (Max Width)\n"
-    "   • Ds: Diameter at distance De from Apex\n"
-    "   • S = Ds / De (Shape Factor)\n"
-    "   • 1/H = f(S) ≈ a · S^b \n"
-    "     Exact fit to Bashforth–Adams tables: a=0.3136, b=-2.636\n"
-    "     (Goy 2017 teaching constants a=0.345, b=-2.5 overestimate γ by 5–9 %)\n"
-    "Route B (recommended): full Young–Laplace fit\n"
-    "   dφ/ds = 2 − Bo·z − sinφ/x, dx/ds = cosφ, dz/ds = sinφ\n"
-    "   least squares on the sub-pixel contour → R0, Bo → γ = Δρ g R0²/Bo\n"
-    "   Scale: needle outer diameter measured in the same image (sub-pixel)\n"
-    "   Batch: every drop in a video, frame at f of the drop time, γ–ln c → CMC,\n"
-    "   Γmax = −(1/nRT) dγ/dln c, A = 1/(N_A Γmax)\n\n"
-    "=== 2. CONTACT ANGLE (Sessile Drop) ===\n"
-    "Automatic (⚡ Auto, 🎞 every frame of a video): dropyod_ca.py\n"
-    "1. Baseline: the sample surface, a straight line fitted to the columns where\n"
-    "   the dark sample turns bright (sub-pixel, may be tilted), or B1, B2\n"
-    "2. Picture turned so that the baseline is level\n"
-    "3. Drop = dark shape standing on the baseline; reflection inside filled;\n"
-    "   needle, feet, dirt / ledges touching the foot cut off\n"
-    "4. Edge points sub-pixel along rows AND columns (steep and flat drops)\n"
-    "5. Fits (θ through the liquid at the baseline):\n"
-    "   • Young-Laplace (recommended): axisymmetric sessile drop\n"
-    "     dφ/ds = 2 + Bo·z − sinφ/x, dx/ds = cosφ, dz/ds = sinφ\n"
-    "     fitted to all edge points (apex, b, Bo); θ = φ at the baseline.\n"
-    "     Right for flattened (large) drops: test drops 10–150° within 0.1°\n"
-    "   • Parabola: quadratic in a local frame along the edge near each\n"
-    "     contact point (works above 90° too); Robust: Tukey-weighted\n"
-    "   • Ellipse / Circle / Height-width (θ = 2 atan(2h/w)): classic; they\n"
-    "     read low for large drops (gravity), e.g. Ellipse −6° at 130°\n"
-    "   (v1 Parabola/Robust fitted y(x) to the top edge: a y(x) curve cannot\n"
-    "    turn vertical, a 90° drop read ~65° — replaced)\n\n"
-    "Manual route: B1, B2 → Apply Baseline → Select Drop → Cal Drop Edge\n"
-    "(✏ / 🧹 edit points) → Fit Edge → Calculate Contact Angle (same fits)\n\n"
-    "=== 3. SLIDING ANGLE (Tilting Stage) === dropyod_sa.py\n"
-    "Nongnual, Kaewpirom, Damnong, ACS Omega 2022, 7, 13178\n"
-    "1. Tilt θ_T of every frame: the straight edge of the stage in a strip\n"
-    "   along the side and top of the picture (sub-pixel, RANSAC + total\n"
-    "   least squares, 0–90°) against the first frame; or the table log of\n"
-    "   DSA Camera; or speed × time. θ_T = v·t + c → speed, lag\n"
-    "2. When the drop goes: the sum of the picture jumps when the drop leaves\n"
-    "   (peaks of the difference / gradient, the published method), or\n"
-    "   the contact line: ISO 19403-7, BOTH three-phase points 1 mm downhill of\n"
-    "   where they were at rest (1 mm from _info.json or the dosed volume)\n"
-    "3. SA = v·t + c at that frame; advancing / receding angles just before sliding;\n"
-    "   Furmidge check: m g sin SA = k γ w (cos θR − cos θA)\n\n"
-    "Earlier notes (v1 ellipse route):\n"
-    "1. Baseline: Linear fit (y = mx + c) from B1, B2\n"
-    "2. Profile Fit: Parabola (y' = Ax'² + Bx' + C) or Ellipse\n"
-    "   (Coordinate system rotated to align with baseline)\n"
-    "3. Intersection (I1, I2):\n"
-    "   • Geometric crossing of Fit Curve & Baseline\n"
-    "4. Tangent Slope (m_tan):\n"
-    "   • Parabola: dy'/dx' = 2Ax' + B\n"
-    "   • Ellipse: Implicit derivative (from F(x,y)=0)\n"
-    "5. Contact Angle (θ):\n"
-    "   • θ = arctan( |(m_tan - m_base)/(1 + m_tan·m_base)| )\n\n"
-    "=== Ellipse Equation Used (Proof / Derivation) ===\n"
-    "A) Rotated ellipse from fitEllipse: center(h,k), axes(2a,2b), angle φ\n"
-    "   x' = cosφ(x-h) + sinφ(y-k)\n"
-    "   y' = -sinφ(x-h) + cosφ(y-k)\n"
-    "   F(x,y) = x'²/a² + y'²/b² - 1 = 0\n"
-    "B) Intersections with baseline y = mx + c\n"
-    "   Substitute y=mx+c into F(x,y)=0 => Ax² + Bx + C = 0\n"
-    "   Discriminant D = B² - 4AC\n"
-    "   If D>=0 => 2 roots => I1,I2 (contact points)\n"
-    "C) Tangent from implicit form (proof)\n"
-    "   For F(x,y)=0, gradient n = (Fx,Fy) is normal to curve\n"
-    "   Tangent direction t is perpendicular to n\n"
-    "   so t = (-Fy, Fx)\n"
-    "D) Contact angle between tangent and baseline\n"
-    "   baseline direction b = (1,m) (or (0,1) if vertical baseline)\n"
-    "   θ = acos( t·b / (|t||b|) )\n"
-    "   (interior angle in droplet is reported in this software)"
-)
 
 
 def create_inverted_canvas_text(canvas, x, y, text, font, tags, fill="white", outline="black", anchor="center"):
@@ -351,7 +270,7 @@ class DropYodApp:
         self.panel_tile.pack(side=tk.LEFT)
         self.lbl_view = th.LLabel(ph, text="", font=th.F(S["title"], "bold"), text_color=th.INK)
         self.lbl_view.pack(side=tk.LEFT, padx=10)
-        self.btn_back = th.LButton(ph, "◀  Back to the pictures", lambda: self._show_view("picture"), "outline", height=30)
+        self.btn_back = th.LButton(ph, "◀  Back", lambda: self.set_method(self.method), "outline", height=30)
         self.view_box = tk.Frame(self.panel_area, bg=th.WHITE)
         self.view_box.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
         self.views = {"picture": self.pics}
@@ -360,7 +279,7 @@ class DropYodApp:
         # === right: results ===
         from dropyod_results import ResultsPanel
         self.results = ResultsPanel(R, on_copy_image=self.copy_image_clip, on_save_png=self.save_png,
-                                    on_append_csv=self.append_csv, methods_text=METHODS_TEXT, width=340)
+                                    on_append_csv=self.append_csv, on_guide_more=self.open_guide, width=340)
         self.results.grid(row=1, column=2, sticky="nsew", padx=(6, 14), pady=12)
         self.method = None
         self.set_method("CA")
@@ -619,6 +538,7 @@ class DropYodApp:
                 r.pack_forget()
         self.rail_title.configure(text=f"{mode['name']}: steps")
         self.tile_mode.configure(text=mode["icon"], fg_color=mode["tile"], text_color=mode.get("on", th.WHITE))
+        self.results.guide.set_mode(m)
         self.panel_tile.configure(text=mode["icon"], fg_color=mode["tile"], text_color=mode.get("on", th.WHITE))
         if m == "SA":
             self.open_sa_window()
@@ -2106,6 +2026,12 @@ class DropYodApp:
             w.path = self.video_path          # a new video in the main window, nothing analysed here yet
             w._open_video()
         self._show_view("sa")
+
+    def open_guide(self, mode):
+        """Read more: the page of how a method works, in the middle (Back returns to the method's own view)."""
+        from dropyod_guide import GuidePage
+        page = GuidePage(self.view_box, mode)
+        self._set_panel("guide", page, "How it works: " + th.MODES[mode]["name"])
 
     def open_video_ca_window(self):
         if not self.video_path:

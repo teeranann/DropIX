@@ -34,8 +34,8 @@ SHORT = {"CA": "θ", "ST": "γ", "SA": "SA", "SA_none": "SA"}
 class ResultsPanel(ctk.CTkFrame):
     """Right column. show() puts a result on the card and adds it to the session list."""
 
-    def __init__(self, master, on_copy_image=None, on_save_png=None, on_append_csv=None, methods_text="", width=430,
-                 **kw):
+    def __init__(self, master, on_copy_image=None, on_save_png=None, on_append_csv=None, on_guide_more=None,
+                 width=430, **kw):
         super().__init__(master, fg_color=th.CREAM, width=width, corner_radius=0)
         self.pack_propagate(False)
         # scrolls when a long result (several warnings) does not fit the window
@@ -48,7 +48,6 @@ class ResultsPanel(ctk.CTkFrame):
         body.grid_columnconfigure(0, weight=1, uniform="c")
         body.grid_columnconfigure(1, weight=0)
         self.wide = None
-        self.methods_text = methods_text
         self.rows = []                  # every result of the session: dict with the keys of SESSION_COLS + "data"
         self.current = None
 
@@ -142,7 +141,12 @@ class ResultsPanel(ctk.CTkFrame):
                                       ("Clear", self.clear_table))):
             th.LButton(r2, t, cmd, "outline", height=28).grid(row=0, column=k, sticky="ew", padx=(0 if k == 0 else 4, 0))
             r2.grid_columnconfigure(k, weight=1, uniform="b")
-        th.LButton(sess, "ⓘ  How it is calculated", self.show_methods, "quiet", height=28).pack(fill=tk.X, padx=12, pady=(0, 10))
+        r2.pack_configure(pady=(6, 12))
+
+        # how the chosen method works: schematic, equations, Read more (dropyod_guide)
+        from dropyod_guide import GuideCard
+        self.guide = GuideCard(self.colA, on_more=on_guide_more)
+        self.guide.pack(fill=tk.X, pady=(12, 0))
         self.series = None
         self.set_wide(False)
         self.clear()
@@ -379,14 +383,3 @@ class ResultsPanel(ctk.CTkFrame):
         self.tv.delete(*self.tv.get_children())
         self.lbl_count.configure(text="")
 
-    def show_methods(self):
-        w = tk.Toplevel(self)
-        w.title("DropYod — how it is calculated")
-        w.geometry("820x760")
-        t = tk.Text(w, wrap="none", font=("Consolas", 10))
-        sy = ttk.Scrollbar(w, orient=tk.VERTICAL, command=t.yview)
-        t.configure(yscrollcommand=sy.set)
-        sy.pack(side=tk.RIGHT, fill=tk.Y)
-        t.pack(fill=tk.BOTH, expand=True)
-        t.insert(tk.END, self.methods_text)
-        t.config(state=tk.DISABLED)
