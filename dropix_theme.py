@@ -1,12 +1,12 @@
 """
-dropyod_theme.py — the look of DropYod: bright and clear, for a full-screen window
+dropix_theme.py — the look of DropIX: bright and clear, for a full-screen window
 
 A deep blue top bar, a light sky ground, white cards, and one bright colour per method that is used everywhere for
 that method (tab, step numbers, main button, result card): contact angle = sky, surface tension = amber,
 sliding angle = green. One font scale for the whole app (SZ). Started from the Likit palette
 (Software/2026-Likit/Likit-Palette-20260907.md), made brighter on request (27 Nov 2026).
 
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropIX).
 """
 import tkinter as tk
 import tkinter.font as tkfont
@@ -41,7 +41,7 @@ MODES = {
 VIDEO_TINT = "#FFFFFF"
 CARD_SOLID = True          # result card filled with the method's colour (else a light tint with coloured text)
 
-# The look of DropYod: the colours and the font (one look, Coral; no choice in the window since 29 Nov 2026).
+# The look of DropIX: the colours and the font (one look, Coral; no choice in the window since 29 Nov 2026).
 LOOKS = {
     # the user's choice (27 Nov 2026): Roboto, the Coral colours. Amber is light: dark text on it ("on").
     "Coral": dict(font="Roboto", BAR="#0F766E", BAR_INK="#FFFFFF", BAR_SOFT="#99F6E4",

@@ -1,7 +1,7 @@
-# DropYod — drop shape analysis software
+# DropIX — drop shape analysis software
 
 A desktop app (Python · Tkinter · OpenCV · SciPy) for **drop-shape analysis** from images
-and videos: contact angle, **sliding angle** and surface tension. DropYod (English "drop" + Thai หยด, "drop"; named YodYod until 26 November 2026) is the
+and videos: contact angle, **sliding angle** and surface tension. DropIX (formerly DropYod / YodYod: named YodYod until 26 November 2026, DropYod until 30 November 2026) is the
 successor of CASTA v2 (Contact Angle & Surface Tension Analyzer); everything CASTA v2 did is still here.
 
 - **Tilting stage → sliding angle** (new, Step 7): the tilt of every frame, the moment the drop goes, the sliding
@@ -44,11 +44,11 @@ Full screen, four panels, one bright colour per method (contact angle sky, surfa
   bigger one (×2 on a 4K screen).
 - **Scale:** opening another video clears the scale of the last one. The sliding-angle part takes its 1 mm from the
   video's own `_info.json` or drop volume.
-- Look: `dropyod_theme.py`. Steps: `dropyod_steps.py`. Results column: `dropyod_results.py`.
+- Look: `dropix_theme.py`. Steps: `dropix_steps.py`. Results column: `dropix_results.py`.
 
-## New in DropYod 1.0: sliding angle (25 November 2026)
+## New in DropIX 1.0: sliding angle (25 November 2026)
 Method of Nongnual, Kaewpirom & Damnong, *ACS Omega* 2022, 7, 13178 (MATLAB `slidingangle.m` v2.2), in Python, with
-these additions. Engine `dropyod_sa.py` (no GUI), window `dropyod_slide.py`, tests `test_dropyod_sa.py`.
+these additions. Engine `dropix_sa.py` (no GUI), window `dropix_slide.py`, tests `test_dropix_sa.py`.
 
 1. **Tilt of every frame** (θ_T), from one of these sources:
    - **Picture**: the straight edge of the stage in a strip along the left (or right) side and the top of the picture,
@@ -67,7 +67,7 @@ these additions. Engine `dropyod_sa.py` (no GUI), window `dropyod_slide.py`, tes
      with the rules of v2.2. The last peak is taken. Every peak is listed and another one can be chosen.
    - **Contact line** (new, optional; crop the drop if the picture is busy):
      - Every frame is turned back by its tilt about the pivot of the stage (the pivot is found from the stage lines).
-     - The contact points are then found with `dropyod_ca` (from the outline alone where the edge cannot be fitted).
+     - The contact points are then found with `dropix_ca` (from the outline alone where the edge cannot be fitted).
      - **SA follows ISO 19403-7: the drop has rolled off once BOTH three-phase points (rear and front) have moved at
        least 1 mm downhill of where they were at rest** (and still are 2 frames later). A drop that only deforms,
        creeps a little and stops, or whose rear recedes while the front stays pinned, has not rolled off.
@@ -87,7 +87,7 @@ these additions. Engine `dropyod_sa.py` (no GUI), window `dropyod_slide.py`, tes
 4. **Several videos** (button *📚 Several videos …* or the command line): the same settings on each, one row per
    video (SA, how, ISO roll-off, depinning, keeps sliding, brightness, θ adv / rec, hysteresis, px/mm, warnings).
    Double-click a row to see that video. Command line:
-   `python dropyod_sa.py --contact --csv sliding_angles.csv "D:\data\*-VIDEO.mp4"`
+   `python dropix_sa.py --contact --csv sliding_angles.csv "D:\data\*-VIDEO.mp4"`
 
 DSA30 videos of 25 November 2026 (water, 1.709°/s, contact line, scale from the dosed volume):
 
@@ -100,7 +100,7 @@ DSA30 videos of 25 November 2026 (water, 1.709°/s, contact line, scale from the
 | T9 | **34.6°** | 31.5° | 31.5° | drawn out, the rear lags |
 | T10 | **27.4°** | 21.8° | 25.4° | creeps, pauses, slides |
 
-Accuracy (`test_dropyod_sa.py`):
+Accuracy (`test_dropix_sa.py`):
 - **Stage line**: within 0.011° from 0° to 90°.
 - **Synthetic sliding drop** (true SA 30.0°, 0.16°/frame, slides with 4000 px/s²):
   - Contact line: both lines move at 30.25°; ISO roll-off (1 mm = 37.5 px, ¼ of the base) at the time the slide
@@ -123,7 +123,7 @@ When to use which:
 - Save / load a batch session (JSON).
 - Isotherm window warns about the mistakes seen in two years of student reports: wrong scale (surface tension at the CMC outside
   30-46 mN/m), slope steeper than the Gibbs bound, concentrations in the wrong order, too few points below the CMC.
-- `test_dropyod_pd.py`: regression tests on synthetic drops (the fit must return the input surface tension within 1.5 %).
+- `test_dropix_pd.py`: regression tests on synthetic drops (the fit must return the input surface tension within 1.5 %).
 
 ## New: contact angle (18 November 2026)
 - **⚡ Auto: baseline + edge + angle** (Step 6): one click on the frame shown (crop optional). The baseline is the
@@ -140,7 +140,7 @@ When to use which:
   a 130° drop ~76°). Now a quadratic in a local frame along the edge at each contact point (above 90° too).
 - Drop edge: sub-pixel along rows and columns (steep and flat drops), bright reflection inside filled, needle cut,
   dirt / ledges touching the foot cut at the valley or where the edge turns flat.
-- Engine `dropyod_ca.py` (no GUI), window `dropyod_video.py`, tests `test_dropyod_ca.py`.
+- Engine `dropix_ca.py` (no GUI), window `dropix_video.py`, tests `test_dropix_ca.py`.
 
 ### Every fit (18 November 2026, later)
 Nine fits, the Krüss DSA4 names in brackets. The line under *Fit* says what the chosen one does.
@@ -160,7 +160,7 @@ Nine fits, the Krüss DSA4 names in brackets. The line under *Fit* says what the
 - **⚖ Compare all fits** (Step 6): every fit on the drop shown (or on the edge points edited with ✏ / 🧹) in one
   table, with the recommended value: Young–Laplace, or Young–Laplace L/R when left and right differ by more than 2°.
   Fits more than 2° from it are named. *Use the selected fit* draws that fit; *Copy table* for Excel.
-- Accuracy (`test_dropyod_ca.py`, synthetic gravity-flattened drops 10–150°, Bo 0.5 and 1.5): Young–Laplace and
+- Accuracy (`test_dropix_ca.py`, synthetic gravity-flattened drops 10–150°, Bo 0.5 and 1.5): Young–Laplace and
   Young–Laplace L/R within 0.1°. Asymmetric drops (left 30–95°, right 45–120°): Young–Laplace L/R within 0.7°,
   the symmetric fits off by 5–25°. Error of the other fits at 130°: Parabola −1 to −2.4°, Polynomial −3 to −5°,
   Conic L/R −4 to −7°, Ellipse −6 to −10°, Circle −16 to −28°.
@@ -181,7 +181,7 @@ Nine fits, the Krüss DSA4 names in brackets. The line under *Fit* says what the
 
 ```
 pip install -r requirements.txt
-python dropyod.py
+python dropix.py
 ```
 `ffmpeg` on the PATH makes the batch drop detection 3–4× faster for 4K video (optional).
 
@@ -193,22 +193,22 @@ python dropyod.py
 5. *Append to CSV* for a running table, or *Batch videos → isotherm / CMC* for a whole series.
 
 ## Files
-- `dropyod.py` — GUI (main window: Steps 1–7)
-- `dropyod_sa.py` — sliding-angle engine (tilt of every frame, brightness jump, contact line, Furmidge)
-- `dropyod_slide.py` — window: sliding angle of a tilting-stage video (frame viewer, plots, CSV)
-- `test_dropyod_sa.py` — sliding-angle tests (synthetic tilting videos; the paper's sample video if present)
-- `dropyod_pd.py` — pendant-drop engine (contour, Bashforth–Adams integration, least-squares fit, video drop detection, two-line CMC)
-- `dropyod_batch.py` — batch window (drop viewer, drop-age plot, sessions, isotherm and warnings)
-- `dropyod_ca.py` — sessile-drop engine (baseline, drop edge, Young–Laplace and other fits, every frame of a video)
-- `dropyod_video.py` — window: contact angle of every frame (table, plot, CSV)
-- `test_dropyod_pd.py`, `test_dropyod_ca.py` — regression tests (`python test_dropyod_pd.py`, `python test_dropyod_ca.py`)
+- `dropix.py` — GUI (main window: Steps 1–7)
+- `dropix_sa.py` — sliding-angle engine (tilt of every frame, brightness jump, contact line, Furmidge)
+- `dropix_slide.py` — window: sliding angle of a tilting-stage video (frame viewer, plots, CSV)
+- `test_dropix_sa.py` — sliding-angle tests (synthetic tilting videos; the paper's sample video if present)
+- `dropix_pd.py` — pendant-drop engine (contour, Bashforth–Adams integration, least-squares fit, video drop detection, two-line CMC)
+- `dropix_batch.py` — batch window (drop viewer, drop-age plot, sessions, isotherm and warnings)
+- `dropix_ca.py` — sessile-drop engine (baseline, drop edge, Young–Laplace and other fits, every frame of a video)
+- `dropix_video.py` — window: contact angle of every frame (table, plot, CSV)
+- `test_dropix_pd.py`, `test_dropix_ca.py` — regression tests (`python test_dropix_pd.py`, `python test_dropix_ca.py`)
 - `requirements.txt`
 
 ## License
 
 This is **noncommercial open software** (not OSI "open source" — commercial use is reserved):
 
-- **Software** (DropYod): **PolyForm Noncommercial 1.0.0** — see [`LICENSE`](LICENSE)
+- **Software** (DropIX): **PolyForm Noncommercial 1.0.0** — see [`LICENSE`](LICENSE)
 - **Documentation, images, sample data:** **CC BY‑NC 4.0**
 
 You may **use, study, modify, and share** for **noncommercial** purposes
@@ -219,7 +219,7 @@ Teeranan Nongnual <teeranan.no@buu.ac.th>.
 
 ## Citation
 
-If you use DropYod in academic work, please cite it — see [`CITATION.cff`](CITATION.cff).
+If you use DropIX in academic work, please cite it — see [`CITATION.cff`](CITATION.cff).
 
 ## Author
 

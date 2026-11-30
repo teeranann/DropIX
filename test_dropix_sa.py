@@ -1,4 +1,4 @@
-"""Regression tests of the sliding angle engine (python test_dropyod_sa.py, about 3 minutes).
+"""Regression tests of the sliding angle engine (python test_dropix_sa.py, about 3 minutes).
 
 Synthetic tilting-stage videos with a known sliding angle, and the sample video of the paper
 (X-SampleVideo.avi from github.com/teeranann/slidingangle; set SA_SAMPLE_VIDEO to its path, or put it next to this file
@@ -11,10 +11,10 @@ import tempfile
 import cv2
 import numpy as np
 
-import dropyod_sa as sa
+import dropix_sa as sa
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TMP = tempfile.mkdtemp(prefix="dropyod_sa_")
+TMP = tempfile.mkdtemp(prefix="dropix_sa_")
 
 
 def check(cond, msg):

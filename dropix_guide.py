@@ -1,12 +1,12 @@
 """
-dropyod_guide.py — how each method works: a schematic, the main equations and a page to read more
+dropix_guide.py — how each method works: a schematic, the main equations and a page to read more
 
 The "How it works" card at the bottom of the results column shows, for the method chosen on the left, a schematic of
 the measurement, two or three equations and one line of what is measured. "Read more" opens the full page in the
-middle of the window: the idea, what DropYod does step by step, every equation with its symbols, the fits you can
+middle of the window: the idea, what DropIX does step by step, every equation with its symbols, the fits you can
 choose, things to watch, and references. The pictures and equations are drawn with matplotlib (no image files).
 
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropIX).
 """
 import io
 import json
@@ -23,7 +23,7 @@ from matplotlib.font_manager import FontProperties
 from matplotlib.patches import Arc, FancyArrowPatch, Polygon, Rectangle
 from PIL import Image
 
-import dropyod_theme as th
+import dropix_theme as th
 
 RENDER = 2.0                    # pictures are drawn at this many pixels per logical pixel (sharp on 4K screens)
 
@@ -50,7 +50,7 @@ GUIDE = {
                  ("Δp, Δp₀", "pressure step across the surface, at the apex"),
                  ("Δρ, g, z", "density difference, gravity, height from the apex"),
                  ("h, w", "height and base width of the drop")],
-        fits_from=("dropyod_ca", "METHOD_INFO"),
+        fits_from=("dropix_ca", "METHOD_INFO"),
         tips=["Young–Laplace is right for any drop size; Circle, Ellipse and Height–width read low for large drops "
               "(a 130° drop: Ellipse about 6° low).",
               "Use L/R fits when the two sides differ (a tilted or pinned drop).",
@@ -82,7 +82,7 @@ GUIDE = {
                  ("β", "shape factor, Δρ g R₀² / γ (how much gravity stretches the drop)"),
                  ("D_E, D_S", "largest width, and width at height D_E above the apex"),
                  ("1/H", "from S: a·S^b with a = 0.3136, b = −2.636 (fit to the Bashforth–Adams tables)")],
-        fits_from=("dropyod_pd", "METHOD_INFO"),
+        fits_from=("dropix_pd", "METHOD_INFO"),
         tips=["The drop must be large enough to be stretched by gravity (β above about 0.2): a small round drop "
               "gives γ with a large error.",
               "Enter the right needle OD and Δρ: γ goes with Δρ and with the square of the scale.",
@@ -112,7 +112,7 @@ GUIDE = {
                  ("w", "width of the drop base"),
                  ("k", "shape factor of the contact line (about 1 to π/2)"),
                  ("v, t₀", "speed and start time of the stage")],
-        fits_from=("dropyod_sa", "METHOD_INFO"),
+        fits_from=("dropix_sa", "METHOD_INFO"),
         tips=["The 1 mm needs a scale: px/mm, the needle OD, the calibration in _info.json, or the dosed volume.",
               "Tilt slowly (1–5 °/s) and keep the drop well inside the picture as the stage turns.",
               "The same drop volume for every sample: SA falls as the drop gets heavier.",
@@ -135,7 +135,7 @@ def fits_of(mode):
     out = [(k, v) for k, v in info.items()]
     if mode == "SA":
         try:
-            import dropyod_sa as sa
+            import dropix_sa as sa
             names = {"contact": "Contact line (ISO 19403-7)", "brightness": "Brightness jump"}
             out = [(names.get(k, k), v) for k, v in out]
             out += [("Tilt from: " + k, v) for k, v in sa.SOURCE_INFO.items()]
@@ -203,7 +203,7 @@ def _ca(ax, m):
 
 
 def _st(ax, m):
-    import dropyod_pd as cpd
+    import dropix_pd as cpd
     ink, tint = m["ink"], m["tint"]
     bo = 0.33
     x, z = cpd.ba_profile(bo)
@@ -334,12 +334,15 @@ def schematic(mode, w=260, h=190, scale=RENDER):
 # ----------------------------------------------------------------------------- remembered: the card open or closed
 def _settings_path():
     base = os.environ.get("APPDATA") or os.path.expanduser("~")
-    return os.path.join(base, "DropYod", "settings.json")
+    return os.path.join(base, "DropIX", "settings.json")
 
 
 def load_setting(key, default=None):
+    p = _settings_path()
+    if not os.path.exists(p):                     # settings saved before the rename to DropIX
+        p = os.path.join(os.path.dirname(os.path.dirname(p)), "DropYod", "settings.json")
     try:
-        with open(_settings_path(), encoding="utf-8") as fh:
+        with open(p, encoding="utf-8") as fh:
             return json.load(fh).get(key, default)
     except (OSError, ValueError, AttributeError):
         return default
@@ -447,7 +450,7 @@ class GuideCard(ctk.CTkFrame):
             return
         self.mode = mode
         m = th.MODES[mode]
-        from dropyod_steps import glyph_image
+        from dropix_steps import glyph_image
         self._glyph = glyph_image(m["icon"], m.get("on", th.WHITE), 16)
         self.tile.configure(image=self._glyph, fg_color=m["tile"])
         self.lbl_mode.configure(text=m["name"])
@@ -491,7 +494,7 @@ class GuidePage(ctk.CTkScrollableFrame):
             ctk.CTkLabel(side, text="", image=im, anchor="w").pack(anchor="w", pady=(4, 0))
             th.LLabel(side, text=cap, font=th.F(S["small"]), text_color=th.INK_SOFT, anchor="w").pack(anchor="w")
 
-        self._section("How DropYod measures it")
+        self._section("How DropIX measures it")
         for k, s in enumerate(g["steps"], 1):
             self._item("%d." % k, s)
         self._section("Symbols")

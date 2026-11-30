@@ -1,11 +1,11 @@
 """
-dropyod_slide.py — sliding angle of a tilting-stage video, for DropYod (window; the engine is dropyod_sa.py)
+dropix_slide.py — sliding angle of a tilting-stage video, for DropIX (window; the engine is dropix_sa.py)
 
 Open a video of a drop on a tilting stage (side view, back light). The window measures the tilt of every frame,
 finds the moment the drop goes (brightness jump, and optionally the contact line), and reports the sliding angle.
 A frame viewer shows the stage line and the contact points. Results are saved as CSV and the plot as PNG.
 
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropIX).
 """
 import math
 import os
@@ -19,9 +19,9 @@ import cv2
 import numpy as np
 from PIL import Image, ImageTk
 
-import dropyod_ca as cca
-import dropyod_theme as th
-import dropyod_sa as sa
+import dropix_ca as cca
+import dropix_theme as th
+import dropix_sa as sa
 
 TRACK_METHODS = ("Polynomial", "Parabola", "Conic L/R", "Robust")
 
@@ -378,9 +378,9 @@ class SlidingAngleWindow(tk.Frame):
                        needle_od=self._num(self.v_needle, "needle OD"),
                        gamma=self._num(self.v_gamma, "γ"), rho=self._num(self.v_rho, "ρ") or 997.0)
         except ValueError as e:
-            messagebox.showerror("DropYod", "Check the settings: %s" % e, parent=self); return None
+            messagebox.showerror("DropIX", "Check the settings: %s" % e, parent=self); return None
         if prm["source"] == "Speed" and not prm["speed"]:
-            messagebox.showerror("DropYod", "Enter the speed of the stage (deg/s) and the time it starts", parent=self)
+            messagebox.showerror("DropIX", "Enter the speed of the stage (deg/s) and the time it starts", parent=self)
             return None
         return prm
 
@@ -433,7 +433,7 @@ class SlidingAngleWindow(tk.Frame):
 
     def run(self):
         if not self.path or not os.path.exists(self.path):
-            messagebox.showinfo("DropYod", "Open a video first", parent=self); return
+            messagebox.showinfo("DropIX", "Open a video first", parent=self); return
         prm = self._params()
         if prm is None:
             return
@@ -466,7 +466,7 @@ class SlidingAngleWindow(tk.Frame):
             now = time.perf_counter()
             if now - self._preview_t > 0.3:
                 self._preview_t = now
-                from dropyod_video import draw_result
+                from dropix_video import draw_result
                 self.q.put(("preview", draw_result(g, r)))
         try:
             res = sa.analyse(path, progress=lambda p: self.q.put(("progress", p)), stop=lambda: self.stop_flag,
@@ -501,7 +501,7 @@ class SlidingAngleWindow(tk.Frame):
                 elif m[0] == "error":
                     self._busy(False)
                     self.log("error: " + m[1])
-                    messagebox.showerror("DropYod", m[1], parent=self)
+                    messagebox.showerror("DropIX", m[1], parent=self)
         except queue.Empty:
             pass
         if self.winfo_exists():
@@ -657,7 +657,7 @@ class SlidingAngleWindow(tk.Frame):
 
     def save_csv(self):
         if self.res is None:
-            messagebox.showinfo("DropYod", "No results yet", parent=self); return
+            messagebox.showinfo("DropIX", "No results yet", parent=self); return
         f = filedialog.asksaveasfilename(parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv")],
                                          initialfile="%s_sliding_angle.csv" % self._base())
         if f:
@@ -673,7 +673,7 @@ class SlidingAngleWindow(tk.Frame):
 
     def save_plot(self):
         if self._fig is None:
-            messagebox.showinfo("DropYod", "No plot yet", parent=self); return
+            messagebox.showinfo("DropIX", "No plot yet", parent=self); return
         f = filedialog.asksaveasfilename(parent=self, defaultextension=".png", filetypes=[("PNG", "*.png")],
                                          initialfile="%s_sliding_angle.png" % self._base())
         if f:
@@ -764,7 +764,7 @@ class BatchTable(tk.Frame):
             return
         p, r, err = self.results[int(sel[0])]
         if r is None:
-            messagebox.showinfo("DropYod", "%s\n\n%s" % (os.path.basename(p), err), parent=self); return
+            messagebox.showinfo("DropIX", "%s\n\n%s" % (os.path.basename(p), err), parent=self); return
         self.win.show_result(p, r)
 
     def save(self):

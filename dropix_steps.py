@@ -1,12 +1,12 @@
 """
-dropyod_steps.py — the numbered steps on the left of the DropYod window
+dropix_steps.py — the numbered steps on the left of the DropIX window
 
 Each method has its own list of steps. A step is a card: a numbered circle (green ✓ when done, the method's colour
 when it is the step to do now, grey when not reached yet), a title, one line of status (what was done: the file, the
 frame, the result) and, when open, its buttons and settings. Clicking a step's title opens it; the window opens the
 next step by itself when one is done.
 
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropIX).
 """
 import os
 import tkinter as tk
@@ -14,7 +14,7 @@ import tkinter as tk
 import customtkinter as ctk
 from PIL import Image, ImageDraw, ImageFont
 
-import dropyod_theme as th
+import dropix_theme as th
 
 _FONTS = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
 

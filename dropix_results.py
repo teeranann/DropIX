@@ -1,11 +1,11 @@
 """
-dropyod_results.py — the results column of the DropYod main window (Likit look)
+dropix_results.py — the results column of the DropIX main window (Likit look)
 
 The latest result as a tinted card (the number large, how it was found, a few stat tiles, the other details,
 warnings) and the list of every result of this session (contact angle, surface tension, sliding angle), which can be
 copied or saved as CSV.
 
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropIX).
 """
 import csv
 import os
@@ -15,7 +15,7 @@ from tkinter import ttk, filedialog, messagebox
 
 import customtkinter as ctk
 
-import dropyod_theme as th
+import dropix_theme as th
 
 KINDS = {                       # kind: (title, colour of the card, text on it) — each method in its own bright colour
     "CA": ("Contact angle", th.MODES["CA"]["tile"], th.WHITE),
@@ -143,8 +143,8 @@ class ResultsPanel(ctk.CTkFrame):
             r2.grid_columnconfigure(k, weight=1, uniform="b")
         r2.pack_configure(pady=(6, 12))
 
-        # how the chosen method works: schematic, equations, Read more (dropyod_guide)
-        from dropyod_guide import GuideCard
+        # how the chosen method works: schematic, equations, Read more (dropix_guide)
+        from dropix_guide import GuideCard
         self.guide = GuideCard(self.colA, on_more=on_guide_more)
         self.guide.pack(fill=tk.X, pady=(12, 0))
         self.series = None
@@ -232,7 +232,7 @@ class ResultsPanel(ctk.CTkFrame):
         if not self.series:
             return
         f = filedialog.asksaveasfilename(parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv")],
-                                         initialfile="dropyod_over_time_%s.csv" % time.strftime("%Y%m%d"))
+                                         initialfile="dropix_over_time_%s.csv" % time.strftime("%Y%m%d"))
         if f:
             with open(f, "w", newline="", encoding="utf-8-sig") as fh:
                 w = csv.writer(fh)
@@ -323,7 +323,7 @@ class ResultsPanel(ctk.CTkFrame):
 
     def copy_current(self):
         if not self.current:
-            messagebox.showinfo("DropYod", "No result yet", parent=self); return
+            messagebox.showinfo("DropIX", "No result yet", parent=self); return
         self.clipboard_clear()
         self.clipboard_append(self._text(self.current))
 
@@ -352,7 +352,7 @@ class ResultsPanel(ctk.CTkFrame):
 
     def copy_table(self):
         if not self.rows:
-            messagebox.showinfo("DropYod", "No results yet", parent=self); return
+            messagebox.showinfo("DropIX", "No results yet", parent=self); return
         f = self._table_fields()
         lines = ["\t".join(f)] + ["\t".join(str(row.get(k, "")) for k in f) for row in self._table_rows()]
         self.clipboard_clear()
@@ -360,9 +360,9 @@ class ResultsPanel(ctk.CTkFrame):
 
     def save_table(self):
         if not self.rows:
-            messagebox.showinfo("DropYod", "No results yet", parent=self); return
+            messagebox.showinfo("DropIX", "No results yet", parent=self); return
         f = filedialog.asksaveasfilename(parent=self, defaultextension=".csv", filetypes=[("CSV", "*.csv")],
-                                         initialfile="dropyod_session_%s.csv" % time.strftime("%Y%m%d"))
+                                         initialfile="dropix_session_%s.csv" % time.strftime("%Y%m%d"))
         if not f:
             return
         self.write_table(f)
@@ -376,7 +376,7 @@ class ResultsPanel(ctk.CTkFrame):
                 w.writerow(row)
 
     def clear_table(self):
-        if self.rows and not messagebox.askyesno("DropYod", "Remove the %d results of this session from the table?"
+        if self.rows and not messagebox.askyesno("DropIX", "Remove the %d results of this session from the table?"
                                                  % len(self.rows), parent=self):
             return
         self.rows = []

@@ -14,10 +14,10 @@ import queue
 import threading
 from collections import deque
 import customtkinter as ctk
-import dropyod_pd as cpd
-import dropyod_ca as cca
-import dropyod_theme as th
-from dropyod_steps import MethodButton, StepRail
+import dropix_pd as cpd
+import dropix_ca as cca
+import dropix_theme as th
+from dropix_steps import MethodButton, StepRail
 
 th.apply_look("Coral")                 # colours and font (one look), before anything is built
 
@@ -25,11 +25,11 @@ try: ctypes.windll.shcore.SetProcessDpiAwareness(1)
 except: pass
 
 # --- Theme ---
-APP_TITLE = "DropYod — drop shape analysis software V.1.0 (contact angle · sliding angle · surface tension) (Copyright © 2026)"
+APP_TITLE = "DropIX — drop shape analysis software V.1.0 (contact angle · sliding angle · surface tension) (Copyright © 2026)"
 CANVAS_W = 900
 CANVAS_H = int(CANVAS_W * 3 / 4)
 
-THEME = {                    # the Likit palette (dropyod_theme): cream ground, navy ink, mode tints
+THEME = {                    # the Likit palette (dropix_theme): cream ground, navy ink, mode tints
     "bg_main": "#FAF6EC",
     "bg_panel": "#FFFFFF",
     "bg_vid":   "#EEF3F8",
@@ -87,7 +87,7 @@ class DraggablePoint:
     def contains(self, x, y):
         return (self.x - self.r*3 <= x <= self.x + self.r*3) and (self.y - self.r*3 <= y <= self.y + self.r*3)
 
-class DropYodApp:
+class DropIXApp:
     def __init__(self, root):
         self.root = root
         self.root.title(APP_TITLE)
@@ -174,7 +174,7 @@ class DropYodApp:
 
         # === top bar: the name ===
         bar = tk.Frame(R, bg=th.BAR); bar.grid(row=0, column=0, columnspan=3, sticky="ew")
-        tk.Label(bar, text="DropYod", bg=th.BAR, fg=th.BAR_INK, font=(th._FAMILY[0], th.PT(18), "bold")).pack(side=tk.LEFT, padx=(18, 8), pady=8)
+        tk.Label(bar, text="DropIX", bg=th.BAR, fg=th.BAR_INK, font=(th._FAMILY[0], th.PT(18), "bold")).pack(side=tk.LEFT, padx=(18, 8), pady=8)
         tk.Label(bar, text="drop shape analysis", bg=th.BAR,
                  fg=th.BAR_SOFT, font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.LEFT, pady=(4, 0))
 
@@ -277,7 +277,7 @@ class DropYodApp:
         self.view_titles = {}
 
         # === right: results ===
-        from dropyod_results import ResultsPanel
+        from dropix_results import ResultsPanel
         self.results = ResultsPanel(R, on_copy_image=self.copy_image_clip, on_save_png=self.save_png,
                                     on_append_csv=self.append_csv, on_guide_more=self.open_guide, width=340)
         self.results.grid(row=1, column=2, sticky="nsew", padx=(6, 14), pady=12)
@@ -462,7 +462,7 @@ class DropYodApp:
         ctk.CTkSwitch(s.body, text="Contact line (ISO 19403-7)",
                       variable=self.v_sa_contact, font=th.F(th.SZ["small"]), text_color=th.INK,
                       progress_color=th.MODES["SA"]["tile"]).pack(anchor="w", pady=4)
-        import dropyod_sa as sa
+        import dropix_sa as sa
         how = th.LLabel(s.body, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w", justify="left",
                         wraplength=250)
         how.pack(fill=tk.X, pady=(2, 4))
@@ -670,7 +670,7 @@ class DropYodApp:
         """Young–Laplace fit on every (n-th) frame of the video with the crop and turn of the main window: γ against
         time (dynamic surface tension). Runs in the background; the result goes to the Results column."""
         if not self.video_path or self.last_crop_box is None:
-            messagebox.showinfo("DropYod", "Open the video and crop the drop with the needle at the top first (step 3)")
+            messagebox.showinfo("DropIX", "Open the video and crop the drop with the needle at the top first (step 3)")
             return
         if getattr(self, "_st_worker", None) is not None and self._st_worker.is_alive():
             return
@@ -678,7 +678,7 @@ class DropYodApp:
             every = max(1, int(float(self.ent_st_every.get() or 1)))
             od = float(self.ent_needle_od.get())
         except ValueError:
-            messagebox.showerror("DropYod", "Every n-th frame and the needle OD must be numbers"); return
+            messagebox.showerror("DropIX", "Every n-th frame and the needle OD must be numbers"); return
         drho, scale = self.get_drho(), self.scale_factor or None
         crop, rot, path = self.last_crop_box, self.total_rotation, self.video_path
         self._st_stop = False
@@ -747,7 +747,7 @@ class DropYodApp:
         """A sliding angle from the sliding angle window to the Results column."""
         if not hasattr(self, "results"):
             return
-        import dropyod_sa as sa
+        import dropix_sa as sa
         if "sa" not in res:
             sa.reported_sa(res)
         ok = bool(np.isfinite(res["sa"]))
@@ -1748,7 +1748,7 @@ class DropYodApp:
             anchors.append([float(ix), float(iy)])
         return np.array(anchors, dtype=np.float32)
 
-    # --- CA with the dropyod_ca engine (automatic edge, all fits) ---
+    # --- CA with the dropix_ca engine (automatic edge, all fits) ---
     def _work_gray_ca(self):
         return cv2.cvtColor(self.rotated_img, cv2.COLOR_RGB2GRAY)
 
@@ -1779,7 +1779,7 @@ class DropYodApp:
         return (rx1, ry1, rx2, ry2)
 
     def _ca_run(self):
-        """Edge, fit and angle of the current picture with the chosen fit; returns the result dict (dropyod_ca)."""
+        """Edge, fit and angle of the current picture with the chosen fit; returns the result dict (dropix_ca)."""
         gray = self._work_gray_ca()
         base = self._ca_baseline()
         if base is None:
@@ -1837,7 +1837,7 @@ class DropYodApp:
             r = self._ca_run()
         self._ca_show_fit(r)
         if not r["ok"]:
-            messagebox.showwarning("DropYod", "Fit: " + (r["message"] or "no angle"))
+            messagebox.showwarning("DropIX", "Fit: " + (r["message"] or "no angle"))
 
     def _ca_show_fit(self, r):
         self.ca_result = r
@@ -1851,7 +1851,7 @@ class DropYodApp:
         """⚡ Auto: baseline, edge, fit and angle in one step on the current (cropped) picture."""
         if self.rotated_img is None:
             if self.display_frame is None:
-                messagebox.showerror("DropYod", "Open a video first"); return
+                messagebox.showerror("DropIX", "Open a video first"); return
             h, w = self.display_frame.shape[:2]          # no crop yet: use the whole frame
             self.cropped_img = self.display_frame.copy(); self.last_crop_box = (0, 0, w, h)
             self.rotated_img = self.cropped_img.copy()
@@ -1875,7 +1875,7 @@ class DropYodApp:
         if not keep:
             self._ca_set_baseline(r)
         if len(r["edge"]) == 0:
-            messagebox.showerror("DropYod", "No drop found: " + r["message"]); return
+            messagebox.showerror("DropIX", "No drop found: " + r["message"]); return
         self.edge_pts_global = np.asarray(r["edge"], dtype=np.float32); self.edge_edited = False
         self.draw_edge_scatter(self.edge_pts_global, self.img_scale_right, self.offset_x, self.offset_y)
         self._ca_show_fit(r)
@@ -2003,7 +2003,7 @@ class DropYodApp:
             self._ca_show_fit(r)
             if r["ok"]:
                 self.calc_contact_angle_final()
-        from dropyod_video import CompareFitsWindow
+        from dropix_video import CompareFitsWindow
 
         def use_and_back(method):
             self._show_view("picture")
@@ -2015,7 +2015,7 @@ class DropYodApp:
 
     def open_sa_window(self):
         """The sliding angle panel in the work area (made once; it follows the video opened in the main window)."""
-        from dropyod_slide import SlidingAngleWindow
+        from dropix_slide import SlidingAngleWindow
         w = getattr(self, "sa_window", None)
         if w is None or not w.winfo_exists():
             w = self.sa_window = SlidingAngleWindow(self.view_box, app=self, theme=th.PANEL_THEME,
@@ -2029,14 +2029,14 @@ class DropYodApp:
 
     def open_guide(self, mode):
         """Read more: the page of how a method works, in the middle (Back returns to the method's own view)."""
-        from dropyod_guide import GuidePage
+        from dropix_guide import GuidePage
         page = GuidePage(self.view_box, mode)
         self._set_panel("guide", page, "How it works: " + th.MODES[mode]["name"])
 
     def open_video_ca_window(self):
         if not self.video_path:
-            messagebox.showinfo("DropYod", "Open a video first (and crop the drop with some of the sample below it)"); return
-        from dropyod_video import VideoCAWindow
+            messagebox.showinfo("DropIX", "Open a video first (and crop the drop with some of the sample below it)"); return
+        from dropix_video import VideoCAWindow
         self.video_ca_window = VideoCAWindow(self.view_box, app=self, theme=th.PANEL_THEME)
         self._set_panel("frames", self.video_ca_window, "Contact angle of every frame")
 
@@ -2352,7 +2352,7 @@ class DropYodApp:
         self.cv_res.delete("ov_ca"); self.cv_res.delete("tangent")
         self.last_mode_calc = "CA"
         if not r["ok"]:
-            messagebox.showerror("DropYod", "No contact angle: " + (r["message"] or "fit failed")); return
+            messagebox.showerror("DropIX", "No contact angle: " + (r["message"] or "fit failed")); return
         L, R = r["left"], r["right"]
         Avg = (L + R) / 2
         size = 0.25 * max(40.0, r.get("width_px") or 100.0) * self.img_scale_right
@@ -2378,7 +2378,7 @@ class DropYodApp:
                      data=self.export_data_ca, note=f"{method}: " + cca.METHOD_INFO.get(method, ""))
 
     # --- EXPORT ---
-    # --- DropYod: needle scale, Young–Laplace fit, batch, CSV ---
+    # --- DropIX: needle scale, Young–Laplace fit, batch, CSV ---
     def get_drho(self):
         try: return float(self.ent_drho.get())
         except: return DELTA_RHO
@@ -2400,13 +2400,13 @@ class DropYodApp:
 
     def auto_scale_needle(self):
         gray = self._gray_work_image()
-        if gray is None: messagebox.showerror("DropYod", "Load a video and crop the drop (needle at the top of the crop) first."); return
+        if gray is None: messagebox.showerror("DropIX", "Load a video and crop the drop (needle at the top of the crop) first."); return
         try: od = float(self.ent_needle_od.get())
-        except: messagebox.showerror("DropYod", "Needle OD must be a number (mm)"); return
+        except: messagebox.showerror("DropIX", "Needle OD must be a number (mm)"); return
         try:
             ns = cpd.needle_scale(gray, od)
         except Exception as e:
-            messagebox.showerror("DropYod", f"Needle not found: {e}\nCrop so that the needle enters from the top on a bright background."); return
+            messagebox.showerror("DropIX", f"Needle not found: {e}\nCrop so that the needle enters from the top on a bright background."); return
         self.scale_factor = ns["px_per_mm"]; self.real_mm = od
         self.cv_res.delete("ui_scale_box"); self.cv_res.delete("ui_scale_final"); self.cv_res.delete("ui")
         ya, yb = ns["rows"]; ym = (ya + yb) / 2
@@ -2417,14 +2417,14 @@ class DropYodApp:
 
     def calc_yl_fit(self):
         gray = self._gray_work_image()
-        if gray is None: messagebox.showerror("DropYod", "Load a video and crop the drop first."); return
+        if gray is None: messagebox.showerror("DropIX", "Load a video and crop the drop first."); return
         try: od = float(self.ent_needle_od.get())
         except: od = 1.239
         drho = self.get_drho()
         try:
             res, prof = cpd.analyse_image(gray, od, drho, px_per_mm=self.scale_factor if self.scale_factor else None)
         except Exception as e:
-            messagebox.showerror("DropYod", f"Fit failed: {e}"); return
+            messagebox.showerror("DropIX", f"Fit failed: {e}"); return
         self.pd_result, self.pd_prof = res, prof
         self.last_mode_calc = "ST"
         if not self.scale_factor: self.scale_factor = res["px_per_mm"]
@@ -2509,8 +2509,8 @@ class DropYodApp:
 
     def append_csv(self):
         if not self.export_data_st and not self.export_data_ca:
-            messagebox.showwarning("DropYod", "No results to save."); return
-        f = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV", "*.csv")], initialfile="dropyod_results.csv", confirmoverwrite=False)
+            messagebox.showwarning("DropIX", "No results to save."); return
+        f = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV", "*.csv")], initialfile="dropix_results.csv", confirmoverwrite=False)
         if not f: return
         row = {"video": os.path.basename(self.video_path) if self.video_path else "", "frame": self.current_frame_var.get(), "time": self.current_time_var.get()}
         if self.last_mode_calc == "ST": row.update(self.export_data_st)
@@ -2520,11 +2520,11 @@ class DropYodApp:
             w = csv.DictWriter(fh, fieldnames=list(row.keys()))
             if new: w.writeheader()
             w.writerow(row)
-        messagebox.showinfo("DropYod", f"Row appended to {os.path.basename(f)}")
+        messagebox.showinfo("DropIX", f"Row appended to {os.path.basename(f)}")
 
     def open_batch_window(self):
         """The pendant-drop batch (isotherm / CMC) in the work area; made once, so its list of videos is kept."""
-        from dropyod_batch import BatchWindow
+        from dropix_batch import BatchWindow
         w = getattr(self, "batch_window", None)
         if w is None or not w.winfo_exists():
             w = self.batch_window = BatchWindow(self.view_box, app=self, theme=th.PANEL_THEME)
@@ -2583,7 +2583,7 @@ class DropYodApp:
 
 if __name__ == "__main__":
     root = tk.Tk()
-    app = DropYodApp(root)
+    app = DropIXApp(root)
     try:
         root.mainloop()
     except KeyboardInterrupt:

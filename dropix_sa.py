@@ -1,5 +1,5 @@
 """
-dropyod_sa.py — sliding angle engine for DropYod (no GUI: numpy + OpenCV + SciPy)
+dropix_sa.py — sliding angle engine for DropIX (no GUI: numpy + OpenCV + SciPy)
 
 A drop sits on a sample on a tilting stage and is filmed from the side with a back light (dark drop, dark stage,
 bright background). The stage turns at a constant speed until the drop slides or rolls off. The sliding angle (SA)
@@ -24,7 +24,7 @@ is the tilt of the stage at that moment.
                slides slowly is seen leaving later than it started, so this method then reads high.
    contact line (new) Each frame is turned back by its tilt about the pivot of the stage, so the sample is where it
                was in the first frame (with the table log, by the smooth log angle). The drop's contact points are
-               then found with dropyod_ca (from the outline alone where the edge cannot be fitted). As in ISO 19403-7,
+               then found with dropix_ca (from the outline alone where the edge cannot be fitted). As in ISO 19403-7,
                the drop has rolled off (SA) once BOTH three-phase points have moved at least 1 mm downhill of where
                they were at rest. A drop that only deforms, creeps a little and stops, or whose rear recedes while the
                front stays pinned, has not. px/mm: given, the calibration in _info.json, or from the drop itself (its
@@ -35,7 +35,7 @@ is the tilt of the stage at that moment.
                (rear) contact angles on the tilted plate. With them and a surface tension, the Furmidge balance
                m g sin(SA) = k gamma w (cos theta_R - cos theta_A) gives the factor k as a check.
 
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropIX).
 """
 import csv
 import json
@@ -47,7 +47,7 @@ import time
 import cv2
 import numpy as np
 
-import dropyod_ca as cca
+import dropix_ca as cca
 
 FIT_LO, FIT_HI = 1.0, 85.0      # deg: frames used for the straight line theta_T(t)
 STRIP_FRAC = 0.146              # strip width / picture width: 100 px on the 684 px picture of the paper
@@ -1122,7 +1122,7 @@ def write_csv(res, f):
     fit = res["fit"]
     with open(f, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
-        w.writerow(["# DropYod sliding angle", os.path.basename(res["path"])])
+        w.writerow(["# DropIX sliding angle", os.path.basename(res["path"])])
         for line in summary_lines(res):
             w.writerow(["# " + line])
         w.writerow(["frame", "t_s", "tilt_deg", "tilt_fit_deg", "tilt_picture_signed_deg", "line_points",
@@ -1314,11 +1314,11 @@ def synthetic_tilt_video(path, sa=30.0, speed=4.0, lag=0.4, fps=25.0, tilt_max=6
 
 # ---------------------------------------------------------------------------------------------------- command line
 def main(argv=None):
-    """python dropyod_sa.py [--contact] [--source Auto] [--scale PX_PER_MM] [--csv table.csv] video [video ...]
+    """python dropix_sa.py [--contact] [--source Auto] [--scale PX_PER_MM] [--csv table.csv] video [video ...]
     Wildcards work (also on Windows). Prints the summary of each video; --csv writes one row per video."""
     import argparse
     import glob
-    ap = argparse.ArgumentParser(prog="dropyod_sa", description="DropYod sliding angle of tilting-stage videos")
+    ap = argparse.ArgumentParser(prog="dropix_sa", description="DropIX sliding angle of tilting-stage videos")
     ap.add_argument("videos", nargs="+", help="video files (wildcards allowed)")
     ap.add_argument("--contact", action="store_true", help="track the contact line (ISO 19403-7 roll-off)")
     ap.add_argument("--source", default="Auto", choices=SOURCES, help="where the tilt comes from")

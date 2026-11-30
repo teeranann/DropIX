@@ -1,5 +1,5 @@
 """
-dropyod_ca.py — sessile-drop contact angle engine for DropYod (no GUI: numpy + OpenCV)
+dropix_ca.py — sessile-drop contact angle engine for DropIX (no GUI: numpy + OpenCV)
 
 The drop is dark on a bright background (back light) and stands on the sample surface (dark, at the bottom of the
 picture). Everything is found automatically, so a whole video can be measured frame by frame:
@@ -25,10 +25,10 @@ picture). Everything is found automatically, so a whole video can be measured fr
      Circle    spherical cap (least-squares circle) through all edge points
      Height-width  spherical cap from height h and base width w: theta = 2 atan(2h / w)
 
-Why not y(x) through the top edge (CASTA v1, the program before DropYod, Parabola/Robust): a polynomial y(x) cannot turn vertical, so above
+Why not y(x) through the top edge (CASTA v1, the program before DropIX, Parabola/Robust): a polynomial y(x) cannot turn vertical, so above
 ~40 degrees it reads too low (90 degrees came out as 65) and above 90 degrees the side under the bulge is not seen.
 
-Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
+Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropIX).
 """
 import math
 import time
@@ -697,7 +697,7 @@ def fit_young_laplace(pts, base_y, x_axis=None, init=None, init_only=False):
     Parameters: apex (xa, ya), apex radius b (px), Bond number Bo = drho g b^2 / gamma. The distance of every edge
     point to the profile is minimised (soft-L1, so a few wrong points do not pull). The contact angle is the profile
     angle where it reaches the baseline. Gravity flattens a drop, so this is the only method here that stays right for
-    large drops and high angles (the local and conic fits read low there: see test_dropyod_ca.py)."""
+    large drops and high angles (the local and conic fits read low there: see test_dropix_ca.py)."""
     from scipy.optimize import least_squares
     from scipy.spatial import cKDTree
     pts = np.asarray(pts, dtype=np.float64)
