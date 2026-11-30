@@ -1,7 +1,7 @@
 # DropIX — drop shape analysis software
 
 A desktop app (Python · Tkinter · OpenCV · SciPy) for **drop-shape analysis** from images
-and videos: contact angle, **sliding angle** and surface tension. DropIX (formerly DropYod / YodYod: named YodYod until 26 November 2026, DropYod until 30 November 2026) is the
+and videos: contact angle, **sliding angle** and surface tension. DropIX (Drop **I**mage e**X**plorer; formerly DropYod / YodYod: named YodYod until 26 November 2026, DropYod until 30 November 2026) is the
 successor of CASTA v2 (Contact Angle & Surface Tension Analyzer); everything CASTA v2 did is still here.
 
 - **Tilting stage → sliding angle** (new, Step 7): the tilt of every frame, the moment the drop goes, the sliding
