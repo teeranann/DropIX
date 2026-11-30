@@ -236,7 +236,7 @@ class ResultsPanel(ctk.CTkFrame):
                 w.writerow(self.series["cols"])
                 w.writerows(self.series["rows"])
 
-    def clear(self, text="Open a video, choose a method at the top and run it."):
+    def clear(self, text="Choose a method on the left, open a video and run it."):
         """Empty card (the session list is kept)."""
         self.current = None
         self._card("none", "–", text, [], [])

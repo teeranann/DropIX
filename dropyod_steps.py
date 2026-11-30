@@ -8,11 +8,89 @@ next step by itself when one is done.
 
 Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropYod).
 """
+import os
 import tkinter as tk
 
 import customtkinter as ctk
+from PIL import Image, ImageDraw, ImageFont
 
 import dropyod_theme as th
+
+_FONTS = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+
+
+def glyph_image(glyph, color, px, scale=4):
+    """A mode glyph drawn in the middle of a px-by-px picture (a CTkImage). Drawn, not typed: in a label the emoji
+    and the symbols come from fall-back fonts that sit higher or lower than the text."""
+    n = px * scale
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    font = None
+    for f in ("seguisym.ttf", "seguiemj.ttf"):
+        try:
+            ft = ImageFont.truetype(os.path.join(_FONTS, f), int(n * 0.86))
+            if ft.getmask(glyph).getbbox():
+                font = ft
+                break
+        except OSError:
+            continue
+    if font is None:
+        font = ImageFont.load_default()
+    x0, y0, x1, y1 = d.textbbox((0, 0), glyph, font=font)
+    d.text(((n - (x1 - x0)) / 2 - x0, (n - (y1 - y0)) / 2 - y0), glyph, font=font, fill=color)
+    im = im.resize((px * 2, px * 2), Image.LANCZOS)
+    return ctk.CTkImage(light_image=im, dark_image=im, size=(px, px))
+
+
+class MethodButton(ctk.CTkFrame):
+    """One method to choose, at the top of the steps: an icon tile, the name and one line of what it measures.
+    Chosen: filled with the method's colour."""
+
+    def __init__(self, master, mode, sub, command):
+        self.mode, self.m = mode, th.MODES[mode]
+        super().__init__(master, fg_color=th.WHITE, corner_radius=th.RAD + 2, border_width=th.BW, border_color=th.LINE,
+                         cursor="hand2")
+        self.grid_columnconfigure(1, weight=1)
+        on_ink = self.m.get("on", th.WHITE)
+        self.img_off = glyph_image(self.m["icon"], self.m["ink"], 24)
+        self.img_on = glyph_image(self.m["icon"], on_ink, 24)
+        self.icon = ctk.CTkLabel(self, text="", image=self.img_off, width=40, height=40, corner_radius=th.RAD,
+                                 fg_color=self.m["tint"])
+        self.icon.grid(row=0, column=0, rowspan=2, padx=(10, 12), pady=8)
+        self.lbl_name = ctk.CTkLabel(self, text=self.m["name"], anchor="w", font=th.F(th.SZ["body"], "bold"),
+                                     text_color=th.INK, height=18)
+        self.lbl_name.grid(row=0, column=1, sticky="sew", pady=(8, 0))
+        self.lbl_sub = ctk.CTkLabel(self, text=sub, anchor="w", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT,
+                                    height=16)
+        self.lbl_sub.grid(row=1, column=1, sticky="new", pady=(0, 8))
+        self.lbl_go = ctk.CTkLabel(self, text="›", width=20, font=th.F(16, "bold"), text_color=th.INK_SOFT)
+        self.lbl_go.grid(row=0, column=2, rowspan=2, padx=(0, 10))
+        self.on = False
+        for w in (self, self.icon, self.lbl_name, self.lbl_sub, self.lbl_go):
+            w.bind("<Button-1>", lambda e: command())
+            w.bind("<Enter>", lambda e: self._hover(True))
+            w.bind("<Leave>", lambda e: self._hover(False))
+            if w is not self:
+                w.configure(cursor="hand2")
+
+    def _hover(self, inside):
+        if not self.on:
+            self.configure(border_color=self.m["tile"] if inside else th.LINE)
+
+    def set_on(self, on):
+        self.on = on
+        if on:
+            ink = self.m.get("on", th.WHITE)
+            self.configure(fg_color=self.m["tile"], border_color=self.m["tile"])
+            self.icon.configure(fg_color=self.m["hover"], image=self.img_on)
+            for w in (self.lbl_name, self.lbl_sub, self.lbl_go):
+                w.configure(text_color=ink)
+        else:
+            self.configure(fg_color=th.WHITE, border_color=th.LINE)
+            self.icon.configure(fg_color=self.m["tint"], image=self.img_off)
+            self.lbl_name.configure(text_color=th.INK)
+            self.lbl_sub.configure(text_color=th.INK_SOFT)
+            self.lbl_go.configure(text_color=th.INK_SOFT)
 
 
 class Step:

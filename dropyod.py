@@ -17,7 +17,7 @@ import customtkinter as ctk
 import dropyod_pd as cpd
 import dropyod_ca as cca
 import dropyod_theme as th
-from dropyod_steps import StepRail
+from dropyod_steps import MethodButton, StepRail
 
 th.apply_look("Coral")                 # colours and font (one look), before anything is built
 
@@ -253,24 +253,25 @@ class DropYodApp:
         R.grid_rowconfigure(1, weight=1)
         S = th.SZ
 
-        # === top bar: name + the three methods (each in its own colour) ===
+        # === top bar: the name ===
         bar = tk.Frame(R, bg=th.BAR); bar.grid(row=0, column=0, columnspan=3, sticky="ew")
         tk.Label(bar, text="DropYod", bg=th.BAR, fg=th.BAR_INK, font=(th._FAMILY[0], th.PT(18), "bold")).pack(side=tk.LEFT, padx=(18, 8), pady=8)
         tk.Label(bar, text="drop shape analysis", bg=th.BAR,
                  fg=th.BAR_SOFT, font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.LEFT, pady=(4, 0))
-        self.tabs = {}
-        for k in ("SA", "ST", "CA"):
-            m = th.MODES[k]
-            b = ctk.CTkButton(bar, text=f"{m['icon']}  {m['name']}", command=lambda k=k: self.set_method(k), height=30,
-                              corner_radius=th.RAD, font=th.F(S["body"], "bold"), fg_color=th.TAB_OFF, hover_color=th.TAB_OFF_HOVER,
-                              text_color=th.TAB_OFF_INK, bg_color=th.BAR, width=150)
-            b.pack(side=tk.RIGHT, padx=(0, 8), pady=8)
-            self.tabs[k] = b
 
-        # === left: the numbered steps of each method ===
+        # === left: choose the method first (top), then its numbered steps ===
         self.rail_box = tk.Frame(R, bg=th.CREAM, width=th.PX(370))
         self.rail_box.grid(row=1, column=0, sticky="nsw", padx=(14, 6), pady=12)
         self.rail_box.grid_propagate(False); self.rail_box.pack_propagate(False)
+        th.LLabel(self.rail_box, text="Method", font=th.F(S["title"], "bold"), text_color=th.INK,
+                  anchor="w").pack(fill=tk.X, padx=4, pady=(0, 6))
+        self.tabs = {}
+        for k, sub in (("CA", "Sessile drop: θ on a surface"), ("ST", "Pendant drop: γ of a liquid"),
+                       ("SA", "Tilting stage: angle the drop slides")):
+            b = MethodButton(self.rail_box, k, sub, lambda k=k: self.set_method(k))
+            b.pack(fill=tk.X, pady=(0, 6))
+            self.tabs[k] = b
+        tk.Frame(self.rail_box, bg=th.LINE, height=1).pack(fill=tk.X, padx=4, pady=(6, 10))
         self.rail_title = th.LLabel(self.rail_box, text="", font=th.F(S["title"], "bold"), text_color=th.INK, anchor="w")
         self.rail_title.pack(fill=tk.X, padx=4, pady=(0, 6))
         self.rails = {k: StepRail(self.rail_box, k) for k in ("CA", "ST", "SA")}
@@ -610,10 +611,7 @@ class DropYodApp:
         self.method = m
         mode = th.MODES[m]
         for k, b in self.tabs.items():
-            if k == m:
-                b.configure(fg_color=th.MODES[k]["tile"], hover_color=th.MODES[k]["hover"], text_color=th.MODES[k].get("on", th.WHITE))
-            else:
-                b.configure(fg_color=th.TAB_OFF, hover_color=th.TAB_OFF_HOVER, text_color=th.TAB_OFF_INK)
+            b.set_on(k == m)
         for k, r in self.rails.items():
             if k == m:
                 r.pack(fill=tk.BOTH, expand=True)
