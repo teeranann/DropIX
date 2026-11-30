@@ -89,6 +89,9 @@ class SlidingAngleWindow(tk.Frame):
         # The scale is NOT taken from the main window: it stays there after another video is opened (a pendant drop
         # at 200 px/mm made 1 mm 200 px here and hid the roll-off). Empty = _info.json or the drop volume of THIS video.
         self._scale_from_app = False
+        self.v_needle = tk.StringVar(value="")
+        tk.Label(r1, text="or needle OD (mm)", bg=bg).pack(side=tk.LEFT, padx=(8, 0))
+        ttk.Entry(r1, textvariable=self.v_needle, width=6).pack(side=tk.LEFT, padx=4)
         self.lbl_scale = tk.Label(r1, text="(empty = from the video)", bg=bg, fg="#64748B")
         self.lbl_scale.pack(side=tk.LEFT, padx=4)
 
@@ -372,6 +375,7 @@ class SlidingAngleWindow(tk.Frame):
                        fit_lo=self._num(self.v_lo, "line fit from", False), fit_hi=self._num(self.v_hi, "to", False),
                        contact=bool(self.v_contact.get()), track_method=self.v_track.get(),
                        angle_method=self.v_angle.get(), roi=self.roi, scale=self._num(self.v_scale, "scale"),
+                       needle_od=self._num(self.v_needle, "needle OD"),
                        gamma=self._num(self.v_gamma, "γ"), rho=self._num(self.v_rho, "ρ") or 997.0)
         except ValueError as e:
             messagebox.showerror("DropYod", "Check the settings: %s" % e, parent=self); return None

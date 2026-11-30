@@ -695,12 +695,118 @@ def read_info(path):
         return {}
 
 
-def drop_scale(path, recs, tilt_abs, scale=None):
-    """px per mm, and where it came from: given, the calibration in _info.json (px_per_mm), or the drop itself: its
-    volume in px3 at rest (a sessile drop turned about its axis) against the dosed volume in _info.json (1 uL = 1 mm3;
-    5 % off in volume is 1.7 % off in scale). (None, '') when none of these is there."""
+NEEDLE_FRAMES = 5                       # the needle is measured on this many first frames (the stage still level)
+
+
+def needle_width(gray, roi=None):
+    """Width in px of the needle that comes into the picture from the top (a dark vertical bar on a bright
+    background), measured to a fraction of a pixel on its rows above the drop. dict(w_px, xl, xr, y0, y1) or None.
+    roi (x1, y1, x2, y2): when several dark bars touch the top, the one nearest the crop box is the needle."""
+    g = cv2.GaussianBlur(gray, (3, 3), 0).astype(float)
+    H, W = g.shape
+    band = g[: max(20, H // 3)]
+    lo, hi = np.percentile(band, 0.5), np.median(band)        # the needle is a small part of the top: the median is
+    if hi - lo < 40:                                              # the background; else the bright part of the band
+        hi = np.percentile(band, 95)
+    if hi - lo < 40:
+        return None
+    thr = 0.5 * (lo + hi)
+    dark = g < thr
+    k = max(10, H // 20)
+    colfrac = dark[2:2 + k].mean(axis=0)
+    cols = np.flatnonzero(colfrac > 0.9)
+    if len(cols) == 0:
+        return None
+    runs = [r for r in np.split(cols, np.flatnonzero(np.diff(cols) > 1) + 1)
+            if len(r) >= 4 and r[0] > 0 and r[-1] < W - 1 and len(r) < 0.5 * W]
+    if not runs:
+        return None
+    if roi is not None:
+        xm = 0.5 * (roi[0] + roi[2])
+        run = min(runs, key=lambda r: abs(0.5 * (r[0] + r[-1]) - xm))
+    else:
+        run = max(runs, key=len)
+    xc = int(round(0.5 * (run[0] + run[-1])))
+    w0 = run[-1] - run[0] + 1
+
+    def run_at(y):
+        if not dark[y, xc]:
+            return None
+        i0 = xc
+        while i0 > 0 and dark[y, i0 - 1]:
+            i0 -= 1
+        i1 = xc
+        while i1 < W - 1 and dark[y, i1 + 1]:
+            i1 += 1
+        return i0, i1
+
+    y_end, widens = None, False
+    for y in range(2, H):
+        r = run_at(y)
+        if r is None:
+            y_end = y
+            break
+        if r[1] - r[0] + 1 > 1.2 * w0:
+            y_end, widens = y, True
+            break
+    if y_end is None:
+        return None
+    y0, y1 = 3, y_end - (max(5, int(0.75 * w0)) if widens else 3)
+    if y1 - y0 < 10:
+        return None
+    ws = []
+    for y in range(y0, y1):
+        r = run_at(y)
+        if r is None or r[0] == 0 or r[1] == W - 1:
+            continue
+        i0, i1 = r
+        line = g[y]
+        a, b = line[i0 - 1], line[i0]
+        xl = (i0 - 1) + ((a - thr) / (a - b) if a != b else 0.5)
+        a, b = line[i1], line[i1 + 1]
+        xr = i1 + ((a - thr) / (a - b) if a != b else 0.5)
+        ws.append(xr - xl)
+    if len(ws) < 10:
+        return None
+    w = float(np.median(ws))
+    if w < 4 or np.std(ws) > 0.15 * w:
+        return None
+    return dict(w_px=w, xl=float(xc - w / 2), xr=float(xc + w / 2), y0=int(y0), y1=int(y1))
+
+
+def needle_scale(path, od_mm, roi=None, frames=NEEDLE_FRAMES):
+    """px per mm from the needle OD (mm) and its width in the first frames of the video. dict(px_per_mm, w_px, xl,
+    xr, y0, y1, frames) or None when the needle is not in the picture."""
+    cap = cv2.VideoCapture(path)
+    got = []
+    try:
+        for i in range(frames):
+            ok, f = cap.read()
+            if not ok:
+                break
+            gray = f if f.ndim == 2 else cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
+            m = needle_width(gray, roi)
+            if m is not None:
+                got.append(m)
+    finally:
+        cap.release()
+    if not got:
+        return None
+    m = dict(got[len(got) // 2])
+    m["w_px"] = float(np.median([q["w_px"] for q in got]))
+    m.update(px_per_mm=m["w_px"] / float(od_mm), od_mm=float(od_mm), frames=len(got))
+    return m
+
+
+def drop_scale(path, recs, tilt_abs, scale=None, needle=None):
+    """px per mm, and where it came from: given, the needle (needle_scale), the calibration in _info.json
+    (px_per_mm), or the drop itself: its volume in px3 at rest (a sessile drop turned about its axis) against the
+    dosed volume in _info.json (1 uL = 1 mm3; 5 % off in volume is 1.7 % off in scale). (None, '') when none of these
+    is there."""
     if scale:
         return float(scale), "given"
+    if needle:
+        return needle["px_per_mm"], "from the needle (%g mm = %.1f px)" % (needle["od_mm"], needle["w_px"])
     info = read_info(path)
     s = info.get("px_per_mm")
     if isinstance(s, (int, float)) and s > 0:
@@ -724,8 +830,9 @@ def furmidge(sa_deg, theta_a, theta_r, w_mm, vol_ul, gamma_mnm, rho_kgm3=997.0):
 # ---------------------------------------------------------------------------------------------------- all
 def analyse(path, source="Auto", strip=None, side="auto", speed=None, t_start=0.0, fit_lo=FIT_LO, fit_hi=FIT_HI,
             contact=False, track_method="Polynomial", angle_method="Young-Laplace L/R", roi=None, scale=None,
-            gamma=None, rho=997.0, progress=None, stop=None, on_frame=None, on_contact=None):
-    """Sliding angle of one video. scale: px per mm; gamma: mN/m; rho: kg/m3 (both only for the Furmidge check).
+            gamma=None, rho=997.0, progress=None, stop=None, on_frame=None, on_contact=None, needle_od=None):
+    """Sliding angle of one video. scale: px per mm; needle_od: mm, for px per mm from the needle in the first frames
+    (when no scale is given); gamma: mN/m; rho: kg/m3 (both only for the Furmidge check).
     Returns a result dict (see summary_lines and write_csv for what is in it)."""
     t0 = time.perf_counter()
     prog = (lambda p: progress(p * (0.5 if contact else 1.0))) if progress else None
@@ -814,7 +921,13 @@ def analyse(path, source="Auto", strip=None, side="auto", speed=None, t_start=0.
         if downhill == 0 and len(okr) >= 4:
             downhill = 1 if okr[-1]["x_center"] >= okr[0]["x_center"] else -1
         downhill = downhill or 1
-        px_mm, scale_src = drop_scale(path, recs, theta, scale)
+        nd = None
+        if not scale and needle_od:
+            nd = needle_scale(path, needle_od, roi)
+            if nd is None:
+                warn.append("Needle OD %g mm given, but no needle was found coming in from the top of the first frames:"
+                            " px/mm from _info.json or the drop volume instead" % needle_od)
+        px_mm, scale_src = drop_scale(path, recs, theta, scale, nd)
         on = find_onset(recs, theta, downhill, roll_px=ROLL_OFF_MM * px_mm if px_mm else None)
         if not px_mm:
             scale_src = "no scale: 1 mm taken as %g of the base (%.0f px)" % (ROLL_OFF_BASE, on["roll_px"])
@@ -824,6 +937,7 @@ def analyse(path, source="Auto", strip=None, side="auto", speed=None, t_start=0.
         out_fr = next((q["frame"] for q in recs if q["message"] == OUT_OF_VIEW), None)
         c = dict(recs=recs, baseline=base, pivot=pivot, pivot_rms=piv_rms, tau_pic=tau_pic, downhill=downhill,
                  onset=on, method=track_method, angle_method=angle_method, px_per_mm=px_mm, scale_source=scale_src,
+                 needle=nd if scale_src.startswith("from the needle") else None,
                  out_of_view=out_fr, out_of_view_deg=float(theta[out_fr]) if out_fr is not None else float("nan"))
         if out_fr is not None and (on["rolloff"] is None or on["rolloff"] > out_fr):
             warn.append("From frame %d (%.1f deg) the drop is partly out of the picture (the turning stage takes it "
@@ -1097,6 +1211,12 @@ def draw_frame(bgr, res, i):
         p0 = np.array([res["cx"][i], res["cy"][i]])
         cv2.line(im, tuple(int(v) for v in p0 - u), tuple(int(v) for v in p0 + u), (255, 121, 41), 2, cv2.LINE_AA)
     c = res.get("contact")
+    nd = c.get("needle") if c else None
+    if nd and i < NEEDLE_FRAMES:
+        ym = int(round(0.5 * (nd["y0"] + nd["y1"])))
+        cv2.line(im, (int(nd["xl"]) - 3, ym), (int(round(nd["xr"])) + 3, ym), (40, 40, 230), 2, cv2.LINE_AA)
+        cv2.putText(im, "needle %.1f px = %g mm" % (nd["w_px"], nd["od_mm"]), (int(round(nd["xr"])) + 8, ym + 5),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (40, 40, 230), 1, cv2.LINE_AA)
     if c:
         r = next((q for q in c["recs"] if q["frame"] == i), None)
         if r is not None and r["ok"]:
@@ -1121,7 +1241,7 @@ def draw_frame(bgr, res, i):
 def synthetic_tilt_video(path, sa=30.0, speed=4.0, lag=0.4, fps=25.0, tilt_max=60.0, W=684, H=536,
                          pivot=(220.0, 380.0), surface_y=330.0, drop_x=330.0, base=150.0, theta0=75.0, k_def=0.4,
                          accel=4000.0, stage_end=470.0, camera_tilts=False, noise=2.0, seed=0, ss=2, stripe=None,
-                         log=False, px_per_mm=None):
+                         log=False, px_per_mm=None, needle=None):
     """A tilting-stage video for tests: a dark stage that turns about `pivot` at `speed` deg/s (from t = lag) up to
     tilt_max, with a drop on it. Before SA the contact points stay put while the front angle grows and the rear one
     falls (theta0 +- k_def * tilt). At SA the drop slides downhill with `accel` px/s2 and vanishes once its centre
@@ -1129,7 +1249,8 @@ def synthetic_tilt_video(path, sa=30.0, speed=4.0, lag=0.4, fps=25.0, tilt_max=6
     table angle is written to <video>_times.csv (table_deg), as DSA Camera does; log: write it also when the stage
     turns in the picture. stripe: (depth, thickness) px of a bright band inside the stage below its surface (a glass
     slide on a dark holder, as on the DSA30 of 2026-11-25). px_per_mm: also write <video>_info.json with this
-    calibration, as DSA Camera does. Returns the true slide time."""
+    calibration, as DSA Camera does. needle: (x centre, width, bottom y) px of a needle from the top of the picture
+    (it does not turn). Returns the true slide time."""
     rng = np.random.default_rng(seed)
     t_slide = lag + sa / speed
     t_end = lag + tilt_max / speed + 1.5
@@ -1172,6 +1293,8 @@ def synthetic_tilt_video(path, sa=30.0, speed=4.0, lag=0.4, fps=25.0, tilt_max=6
                 prof = hgt - R + np.sqrt(np.clip(R * R - du ** 2, 0, None))
                 drop |= m & (np.abs(du) <= half) & (v >= 0) & (v <= prof)
             dark |= drop
+        if needle is not None:
+            dark |= (np.abs(xx - needle[0]) <= needle[1] / 2.0) & (yy <= needle[2])
         img = np.where(dark, 25.0, 200.0).reshape(H, ss, W, ss).mean(axis=(1, 3))
         img = cv2.GaussianBlur(img, (0, 0), 1.0) + rng.normal(0, noise, img.shape)
         wr.write(np.clip(img, 0, 255).astype(np.uint8))
@@ -1201,7 +1324,8 @@ def main(argv=None):
     ap.add_argument("--source", default="Auto", choices=SOURCES, help="where the tilt comes from")
     ap.add_argument("--speed", type=float, help="stage speed deg/s (source Speed)")
     ap.add_argument("--t-start", type=float, default=0.0, help="time the stage starts, s (source Speed)")
-    ap.add_argument("--scale", type=float, help="px per mm (else _info.json or the drop volume)")
+    ap.add_argument("--scale", type=float, help="px per mm (else the needle, _info.json or the drop volume)")
+    ap.add_argument("--needle", type=float, help="needle OD mm: px per mm from the needle in the first frames")
     ap.add_argument("--csv", help="write the table of all videos here")
     a = ap.parse_args(argv)
     paths = []
@@ -1214,7 +1338,7 @@ def main(argv=None):
         print("== %s" % os.path.basename(p))
         print("   error: " + err if r is None else "\n".join("   " + s for s in summary_lines(r)))
     res = analyse_many(paths, on_result=show, source=a.source, speed=a.speed, t_start=a.t_start,
-                       contact=a.contact, scale=a.scale)
+                       contact=a.contact, scale=a.scale, needle_od=a.needle)
     if a.csv:
         write_batch_csv(res, a.csv)
         print("table written to " + a.csv)

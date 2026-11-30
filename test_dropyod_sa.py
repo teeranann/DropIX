@@ -79,6 +79,26 @@ def test_sliding_drop_picture():
     check(r2["sa"] == r2["sa_bright"] and "brightness" in r2["sa_method"], "reported %s" % r2["sa_method"])
 
 
+def test_scale_from_the_needle():
+    """Needle OD given: px/mm from the needle width in the first frames (28 px = 0.71 mm), used for the 1 mm roll-off;
+    no needle in the picture: a warning, and the scale from the drop base as before."""
+    p = os.path.join(TMP, "slide_needle.avi")
+    sa.synthetic_tilt_video(p, sa=30.0, speed=4.0, lag=0.4, tilt_max=45.0, needle=(330.0, 28.0, 200.0))
+    m = sa.needle_scale(p, 0.71)
+    check(m is not None and abs(m["w_px"] - 28.0) < 0.5, "needle %s" % m)
+    r = sa.analyse(p, contact=True, needle_od=0.71)
+    c = r["contact"]
+    check(c["scale_source"].startswith("from the needle") and abs(c["px_per_mm"] - 28.0 / 0.71) < 0.8,
+          "scale %s %s" % (c["px_per_mm"], c["scale_source"]))
+    check(abs(c["onset"]["roll_px"] - c["px_per_mm"]) < 1e-6, "1 mm = %.1f px" % c["onset"]["roll_px"])
+    check(30.0 - 0.05 <= c["sa_rear"] <= 30.35, "contact lines first move %.2f" % c["sa_rear"])
+    p2 = os.path.join(TMP, "slide_pic.avi")
+    if not os.path.exists(p2):
+        sa.synthetic_tilt_video(p2, sa=30.0, speed=4.0, lag=0.4, tilt_max=45.0)
+    r2 = sa.analyse(p2, contact=True, needle_od=0.71)
+    check(r2["contact"]["px_per_mm"] is None and any("no needle" in w for w in r2["warnings"]), r2["warnings"])
+
+
 def test_several_videos_and_command_line():
     """analyse_many / write_batch_csv / main: one row per video, a missing file gives its error and the rest go on."""
     import csv
