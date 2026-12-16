@@ -1259,19 +1259,24 @@ def synthetic_sessile(theta, bo=0.5, tilt_deg=0.0, H=580, W=780, base=420.0, wba
     k = (wbase / 2) / xp[-1]                       # px per apex radius
     xp, zp = xp * k, zp * k
     height = zp[-1]
-    yy, xx = np.mgrid[0:H * ss, 0:W * ss] / ss
     a = math.radians(tilt_deg)
     cx = W / 2
-    xr = cx + (xx - cx) * math.cos(a) + (yy - base) * math.sin(a)
-    yr = base - (xx - cx) * math.sin(a) + (yy - base) * math.cos(a)
-    z = yr - (base - height)                       # depth below the apex
-    half = np.interp(z, zp, xp, left=-1.0, right=-1.0)
     if theta_right is not None:
         xq, zq = sessile_profile(theta_right, bo)
         kq = height / zq[-1]
-        half = np.where(xr >= cx, np.interp(z, zq * kq, xq * kq, left=-1.0, right=-1.0), half)
-    drop = (np.abs(xr - cx) <= half) & (z >= 0) & (yr <= base)
-    dark = drop | (yr > base)
-    img = np.where(dark, 25.0, 200.0).reshape(H, ss, W, ss).mean(axis=(1, 3))
+    img = np.empty((H, W))
+    rows = 64                                      # built in strips of rows: little memory (32-bit Python too)
+    for r0 in range(0, H, rows):
+        r1 = min(H, r0 + rows)
+        yy, xx = np.mgrid[r0 * ss:r1 * ss, 0:W * ss] / ss
+        xr = cx + (xx - cx) * math.cos(a) + (yy - base) * math.sin(a)
+        yr = base - (xx - cx) * math.sin(a) + (yy - base) * math.cos(a)
+        z = yr - (base - height)                   # depth below the apex
+        half = np.interp(z, zp, xp, left=-1.0, right=-1.0)
+        if theta_right is not None:
+            half = np.where(xr >= cx, np.interp(z, zq * kq, xq * kq, left=-1.0, right=-1.0), half)
+        drop = (np.abs(xr - cx) <= half) & (z >= 0) & (yr <= base)
+        dark = drop | (yr > base)
+        img[r0:r1] = np.where(dark, 25.0, 200.0).reshape(r1 - r0, ss, W, ss).mean(axis=(1, 3))
     img = cv2.GaussianBlur(img, (0, 0), blur) + rng.normal(0, noise, img.shape)
     return np.clip(img, 0, 255).astype(np.uint8)

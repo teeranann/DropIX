@@ -25,8 +25,8 @@ try: ctypes.windll.shcore.SetProcessDpiAwareness(1)
 except: pass
 
 # --- Theme ---
-APP_VERSION = "1.0"
-APP_TITLE = "DropIX — drop shape analysis software V.1.0 (contact angle · sliding angle · surface tension) (Copyright © 2026)"
+APP_VERSION = "1.0.0"
+APP_TITLE = "DropIX — drop shape analysis software V." + APP_VERSION + " (contact angle · sliding angle · surface tension) (Copyright © 2026)"
 CANVAS_W = 900
 CANVAS_H = int(CANVAS_W * 3 / 4)
 
