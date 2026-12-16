@@ -25,7 +25,7 @@ try: ctypes.windll.shcore.SetProcessDpiAwareness(1)
 except: pass
 
 # --- Theme ---
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 APP_TITLE = "DropIX — drop shape analysis software V." + APP_VERSION + " (contact angle · sliding angle · surface tension) (Copyright © 2026)"
 CANVAS_W = 900
 CANVAS_H = int(CANVAS_W * 3 / 4)
@@ -227,18 +227,22 @@ class DropIXApp:
         self.btn_play = th.LButton(pl, "▶", self.toggle_play, "quiet", width=36)
         self.btn_play.pack(side=tk.LEFT, padx=4)
         th.LButton(pl, "›", lambda: self.step_frame(1), "quiet", width=36).pack(side=tk.LEFT)
-        self.sl_frame = ttk.Scale(pl, from_=0, to=100, command=self.on_seek)
-        self.sl_frame.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=12)
+        # frame and time boxes on the right get their room first; the slider takes what is left (a narrow screen
+        # used to cut off the total time)
+        tbox = tk.Frame(pl, bg=th.WHITE); tbox.pack(side=tk.RIGHT)
         for var, total, w in ((self.current_frame_var, self.total_frame_var, 70), (self.current_time_var, self.total_time_var, 100)):
-            ent = ctk.CTkEntry(pl, width=w, textvariable=var, font=th.F(S["small"]), justify="center", height=30,
+            ent = ctk.CTkEntry(tbox, width=w, textvariable=var, font=th.F(S["small"]), justify="center", height=30,
                                border_color=th.LINE, fg_color=th.PARCHMENT, text_color=th.INK)
             ent.pack(side=tk.LEFT)
-            tk.Label(pl, text="/", bg=th.WHITE, fg=th.INK_SOFT).pack(side=tk.LEFT, padx=2)
-            tk.Label(pl, textvariable=total, bg=th.WHITE, fg=th.INK_SOFT).pack(side=tk.LEFT, padx=(0, 12))
+            tk.Label(tbox, text="/", bg=th.WHITE, fg=th.INK_SOFT).pack(side=tk.LEFT, padx=2)
+            tk.Label(tbox, textvariable=total, bg=th.WHITE, fg=th.INK_SOFT).pack(
+                side=tk.LEFT, padx=(0, 12 if var is self.current_frame_var else 0))
             if var is self.current_frame_var:
                 self.ent_frame = ent
             else:
                 self.ent_time = ent
+        self.sl_frame = ttk.Scale(pl, from_=0, to=100, command=self.on_seek)
+        self.sl_frame.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=12)
         for ent, jump, fin, fout, esc in ((self.ent_time, self.jump_to_time_from_entry, self.on_time_entry_focus_in,
                                           self.on_time_entry_focus_out, self.cancel_time_entry),
                                          (self.ent_frame, self.jump_to_frame_from_entry, self.on_frame_entry_focus_in,

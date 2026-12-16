@@ -8,6 +8,7 @@ sliding angle = green. One font scale for the whole app (SZ). Started from the L
 
 Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropIX).
 """
+import re
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
@@ -135,9 +136,38 @@ PANEL_THEME = {
 }
 
 
+def _no_emoji(s):
+    """The text without characters above U+FFFF (emoji), and without the spaces they leave at the start."""
+    out = "".join(c for c in s if ord(c) <= 0xFFFF)
+    return out if out == s else re.sub(r" {2,}", " ", out).strip()
+
+
+def emoji_safe(root):
+    """Tk before 8.6.10 (Python 3.8 on the Windows 7 instrument PC) draws emoji as empty boxes: there every text
+    given to a widget loses its emoji ("📂  Open video …" -> "Open video …"). Newer Tk is left as it is."""
+    try:
+        level = tuple(int(x) for x in re.findall(r"\d+", str(root.tk.call("info", "patchlevel")))[:3])
+    except Exception:
+        return
+    if level >= (8, 6, 10) or getattr(tk.Misc, "_emoji_safe", False):
+        return
+    orig = tk.Misc._options
+
+    def _options(self, cnf, kw=None):
+        opts = list(orig(self, cnf, kw))
+        for i in range(0, len(opts) - 1, 2):
+            if opts[i] in ("-text", "-label") and isinstance(opts[i + 1], str):
+                opts[i + 1] = _no_emoji(opts[i + 1])
+        return tuple(opts)
+
+    tk.Misc._options = _options
+    tk.Misc._emoji_safe = True
+
+
 def setup(root):
     """Fonts, CustomTkinter appearance, and a ttk style in the same palette for the tables and inner panels."""
     global TK_BODY
+    emoji_safe(root)
     _FAMILY[0] = font_family(root)
     ctk.set_appearance_mode("light")
     # sizes follow the Windows scale; enlarging to the screen width as well (x2 on 4K) made everything too big

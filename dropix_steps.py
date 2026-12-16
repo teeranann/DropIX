@@ -25,6 +25,13 @@ def glyph_image(glyph, color, px, scale=4):
     n = px * scale
     im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
+    if glyph == "⟋":                    # sliding angle: a rising line, drawn (Windows 7 fonts have no U+27CB)
+        w = max(2, int(n * 0.11))
+        d.line((n * 0.2, n * 0.8, n * 0.8, n * 0.2), fill=color, width=w)
+        for x, y in ((n * 0.2, n * 0.8), (n * 0.8, n * 0.2)):
+            d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=color)
+        im = im.resize((px * 2, px * 2), Image.LANCZOS)
+        return ctk.CTkImage(light_image=im, dark_image=im, size=(px, px))
     font = None
     for f in ("seguisym.ttf", "seguiemj.ttf"):
         try:
