@@ -31,4 +31,10 @@ Funding
 Developed with support from Burapha University (BUU) and the Thailand Science
 Research and Innovation (TSRI).
 
+Third-party fonts (in fonts/)
+-----------------------------
+Lexend (Copyright 2018 The Lexend Project Authors) and Noto Sans Thai Looped
+(Copyright 2022 The Noto Project Authors): SIL Open Font License 1.1, see
+fonts/Lexend-OFL.txt and fonts/NotoSansThaiLooped-OFL.txt.
+
 When using this work in academic output, please cite it (see CITATION.cff).

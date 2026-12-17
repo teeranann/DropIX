@@ -368,13 +368,15 @@ class GuideCard(ctk.CTkFrame):
     """How it works: schematic, equations, one line, and Read more (on_more(mode))."""
 
     def __init__(self, master, on_more=None):
-        super().__init__(master, fg_color=th.WHITE, corner_radius=th.RAD, border_width=th.BW, border_color=th.LINE)
+        super().__init__(master, fg_color=th.WHITE, corner_radius=th.RAD_CARD, border_width=th.BW,
+                         border_color=th.CARD_EDGE)
+        th.soft_shadow(self)
         self.on_more = on_more
         self.mode = None
         self._cache = {}
         head = tk.Frame(self, bg=th.WHITE, cursor="hand2")
         head.pack(fill=tk.X, padx=14, pady=(10, 6))
-        self.tile = ctk.CTkLabel(head, text="", width=26, height=26, corner_radius=th.RAD - 2)
+        self.tile = ctk.CTkLabel(head, text="", width=26, height=26, corner_radius=8)
         self.tile.pack(side=tk.LEFT)
         self.lbl_title = th.LLabel(head, text="How it works", font=th.F(th.SZ["title"], "bold"), text_color=th.INK)
         self.lbl_title.pack(side=tk.LEFT, padx=(10, 6))

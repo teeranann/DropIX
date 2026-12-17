@@ -149,7 +149,7 @@ class VideoCAWindow(tk.Frame):
         widths = dict(frame=55, t=65, left=75, right=75, mean=75, base=85, height=80, volume=80, note=300)
         for c in self.COLS:
             self.tree.heading(c, text=heads[c])
-            self.tree.column(c, width=widths[c], anchor="center" if c != "note" else "w", stretch=(c == "note"))
+            self.tree.column(c, width=th.PX(widths[c]), anchor="center" if c != "note" else "w", stretch=(c == "note"))
         sb = ttk.Scrollbar(right, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -454,7 +454,7 @@ class CompareFitsWindow(tk.Frame):
                              ("mean", "θ mean", 70), ("diff", "vs recommended", 125), ("rms", "rms px", 65),
                              ("what", "What it is / note", 540)):
             self.tree.heading(c, text=label)
-            self.tree.column(c, width=wd, anchor="w" if c in ("fit", "what") else "center", stretch=(c == "what"))
+            self.tree.column(c, width=th.PX(wd), anchor="w" if c in ("fit", "what") else "center", stretch=(c == "what"))
         self.tree.tag_configure("best", background="#E3F6E8")
         self.tree.tag_configure("bad", foreground="#999999")
         for r in rows:

@@ -21,7 +21,7 @@ KINDS = {                       # kind: (title, colour of the card, text on it) 
     "CA": ("Contact angle", th.MODES["CA"]["tile"], th.WHITE),
     "ST": ("Surface tension", th.MODES["ST"]["tile"], th.WHITE),
     "SA": ("Sliding angle", th.MODES["SA"]["tile"], th.WHITE),
-    "SA_none": ("Sliding angle", "#EF4444", th.WHITE),
+    "SA_none": ("Sliding angle", th.BURGUNDY, th.WHITE),
     "none": ("No result yet", th.WHITE, th.INK_SOFT),
 }
 TABLE_INK = {"CA": th.MODES["CA"]["ink"], "ST": th.MODES["ST"]["ink"], "SA": th.MODES["SA"]["ink"], "SA_none": "#B91C1C"}

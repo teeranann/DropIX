@@ -19,13 +19,13 @@ import dropix_ca as cca
 import dropix_theme as th
 from dropix_steps import MethodButton, StepRail
 
-th.apply_look("Coral")                 # colours and font (one look), before anything is built
+th.apply_look("Daylight")              # colours and font (the Likit look), before anything is built
 
 try: ctypes.windll.shcore.SetProcessDpiAwareness(1)
 except: pass
 
 # --- Theme ---
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.1.0"
 APP_TITLE = "DropIX — drop shape analysis software V." + APP_VERSION + " (contact angle · sliding angle · surface tension) (Copyright © 2026)"
 CANVAS_W = 900
 CANVAS_H = int(CANVAS_W * 3 / 4)
@@ -175,10 +175,11 @@ class DropIXApp:
 
         # === top bar: the name ===
         bar = tk.Frame(R, bg=th.BAR); bar.grid(row=0, column=0, columnspan=3, sticky="ew")
+        tk.Frame(bar, bg=th.LINE, height=1).pack(side=tk.BOTTOM, fill=tk.X)
         tk.Label(bar, text="DropIX", bg=th.BAR, fg=th.BAR_INK, font=(th._FAMILY[0], th.PT(18), "bold")).pack(side=tk.LEFT, padx=(18, 8), pady=8)
         tk.Label(bar, text="drop shape analysis", bg=th.BAR,
                  fg=th.BAR_SOFT, font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.LEFT, pady=(4, 0))
-        th.LButton(bar, "ⓘ  About", self.show_about, color=th.BAR, hover="#115E59",
+        th.LButton(bar, "ⓘ  About", self.show_about, "outline",
                    height=28).pack(side=tk.RIGHT, padx=(0, 14), pady=6)
 
         # === left: choose the method first (top), then its numbered steps ===
@@ -318,7 +319,8 @@ class DropIXApp:
     def _step_btn(self, parent, text, cmd, mode=None, kind="outline", **kw):
         if mode:
             m = th.MODES[mode]
-            b = th.LButton(parent, text, cmd, color=m["tile"], hover=m["hover"], on=m.get("on"), height=28, **kw)
+            b = th.LButton(parent, text, cmd, color=m.get("btn", m["tile"]), hover=m.get("btn_hover", m["hover"]),
+                           on=m.get("btn_on", m.get("on")), height=28, **kw)
         else:
             b = th.LButton(parent, text, cmd, kind, height=24, **kw)
         b.pack(fill=tk.X, pady=3)
@@ -2043,11 +2045,11 @@ class DropIXApp:
         w.title("About DropIX"); w.resizable(False, False); w.transient(self.root)
         fam = th._FAMILY[0]
         box = tk.Frame(w, bg=th.WHITE); box.pack(padx=th.PX(28), pady=(th.PX(22), th.PX(16)))
-        tk.Label(box, text="DropIX", bg=th.WHITE, fg=th.BAR, font=(fam, th.PT(26), "bold")).pack(anchor="w")
+        tk.Label(box, text="DropIX", bg=th.WHITE, fg=th.BRAND, font=(fam, th.PT(26), "bold")).pack(anchor="w")
         # the name: Drop Image eXplorer, with the I and the X of the name standing out
         row = tk.Frame(box, bg=th.WHITE); row.pack(anchor="w", pady=(0, th.PX(10)))
         for txt, hi in (("Drop ", False), ("I", True), ("mage e", False), ("X", True), ("plorer", False)):
-            tk.Label(row, text=txt, bg=th.WHITE, fg=th.BAR if hi else th.INK, bd=0, padx=0,
+            tk.Label(row, text=txt, bg=th.WHITE, fg=th.BRAND if hi else th.INK, bd=0, padx=0,
                      font=(fam, th.PT(16), "bold" if hi else "normal")).pack(side=tk.LEFT)
         lines = [
             ("drop shape analysis software  ·  version %s" % APP_VERSION, th.INK, "normal"),

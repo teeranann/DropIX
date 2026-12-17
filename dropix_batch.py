@@ -294,7 +294,7 @@ class BatchWindow(tk.Frame):
         cols = ("drop", "t", "age", "gamma", "rms", "status")
         tv = ttk.Treeview(left, columns=cols, show="headings", height=20)
         for c, w, h in zip(cols, (50, 70, 70, 90, 80, 150), ("drop", "t (s)", "age (s)", "γ (mN/m)", "rms (px)", "status")):
-            tv.heading(c, text=h); tv.column(c, width=w, anchor="center")
+            tv.heading(c, text=h); tv.column(c, width=th.PX(w), anchor="center")
         tv.pack(fill=tk.Y, expand=True)
         for i, r in enumerate(recs):
             if r["rms_px"] > rms: st = "rejected: poor fit"

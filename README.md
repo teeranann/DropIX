@@ -4,7 +4,10 @@ A desktop app (Python · Tkinter · OpenCV · SciPy) for **drop-shape analysis**
 and videos: contact angle, **sliding angle** and surface tension. DropIX (Drop **I**mage e**X**plorer; formerly DropYod / YodYod: named YodYod until 26 November 2026, DropYod until 30 November 2026) is the
 successor of CASTA v2 (Contact Angle & Surface Tension Analyzer); everything CASTA v2 did is still here.
 
-**Version 1.0.1** (16 December 2026). Windows; Python 3.8 (32- or 64-bit) to 3.13.
+**Version 1.1.0** (17 December 2026). Windows; Python 3.8 (32- or 64-bit) to 3.13.
+
+1.1.0 changes the look only (the results are the same as 1.0.1): the look of Likit (palette "Daylight"): a warm
+light page, white cards with a soft shadow, blue pill buttons, the Lexend font, and a new icon (`assets/`).
 
 - **Tilting stage → sliding angle** (new, Step 7): the tilt of every frame, the moment the drop goes, the sliding
   angle; with contact-line tracking also the advancing and receding angles just before the drop slides
@@ -46,7 +49,11 @@ Full screen, four panels, one bright colour per method (contact angle sky, surfa
   bigger one (×2 on a 4K screen).
 - **Scale:** opening another video clears the scale of the last one. The sliding-angle part takes its 1 mm from the
   video's own `_info.json` or drop volume.
-- Look: `dropix_theme.py`. Steps: `dropix_steps.py`. Results column: `dropix_results.py`.
+- Look: `dropix_theme.py` (every colour, radius, shadow and font of the app). Steps: `dropix_steps.py`. Results
+  column: `dropix_results.py`.
+- Fonts: Lexend and Noto Sans Thai Looped in `fonts/` (SIL Open Font License 1.1, the licences are beside them),
+  loaded for DropIX only, never installed in Windows; without them the app uses Segoe UI.
+- Icon: `assets/dropix.ico` (16–256 px) and the PNGs, drawn by `assets/make_dropix_icon.py`.
 
 ## New in DropIX 1.0: sliding angle (25 November 2026)
 Method of Nongnual, Kaewpirom & Damnong, *ACS Omega* 2022, 7, 13178 (MATLAB `slidingangle.m` v2.2), in Python, with

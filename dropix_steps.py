@@ -55,13 +55,14 @@ class MethodButton(ctk.CTkFrame):
 
     def __init__(self, master, mode, sub, command):
         self.mode, self.m = mode, th.MODES[mode]
-        super().__init__(master, fg_color=th.WHITE, corner_radius=th.RAD + 2, border_width=th.BW, border_color=th.LINE,
-                         cursor="hand2")
+        super().__init__(master, fg_color=th.WHITE, corner_radius=th.RAD_CARD, border_width=th.BW,
+                         border_color=th.CARD_EDGE, cursor="hand2")
+        th.soft_shadow(self)
         self.grid_columnconfigure(1, weight=1)
         on_ink = self.m.get("on", th.WHITE)
         self.img_off = glyph_image(self.m["icon"], self.m["ink"], 24)
         self.img_on = glyph_image(self.m["icon"], on_ink, 24)
-        self.icon = ctk.CTkLabel(self, text="", image=self.img_off, width=40, height=40, corner_radius=th.RAD,
+        self.icon = ctk.CTkLabel(self, text="", image=self.img_off, width=40, height=40, corner_radius=12,
                                  fg_color=self.m["tint"])
         self.icon.grid(row=0, column=0, rowspan=2, padx=(10, 12), pady=8)
         self.lbl_name = ctk.CTkLabel(self, text=self.m["name"], anchor="w", font=th.F(th.SZ["body"], "bold"),
@@ -81,19 +82,21 @@ class MethodButton(ctk.CTkFrame):
                 w.configure(cursor="hand2")
 
     def _hover(self, inside):
+        """A gentle tint step (Likit), never a jump."""
         if not self.on:
-            self.configure(border_color=self.m["tile"] if inside else th.LINE)
+            self.configure(fg_color=th.PARCHMENT if inside else th.WHITE,
+                           border_color=self.m["tile"] if inside else th.CARD_EDGE)
 
     def set_on(self, on):
         self.on = on
-        if on:
-            ink = self.m.get("on", th.WHITE)
-            self.configure(fg_color=self.m["tile"], border_color=self.m["tile"])
-            self.icon.configure(fg_color=self.m["hover"], image=self.img_on)
-            for w in (self.lbl_name, self.lbl_sub, self.lbl_go):
-                w.configure(text_color=ink)
+        if on:            # Likit's chosen item: a soft pill in the method's wash, ink text, the strong icon tile
+            self.configure(fg_color=self.m["tint"], border_color=self.m["tile"])
+            self.icon.configure(fg_color=self.m["tile"], image=self.img_on)
+            self.lbl_name.configure(text_color=th.INK)
+            self.lbl_sub.configure(text_color=self.m["ink"])
+            self.lbl_go.configure(text_color=self.m["ink"])
         else:
-            self.configure(fg_color=th.WHITE, border_color=th.LINE)
+            self.configure(fg_color=th.WHITE, border_color=th.CARD_EDGE)
             self.icon.configure(fg_color=self.m["tint"], image=self.img_off)
             self.lbl_name.configure(text_color=th.INK)
             self.lbl_sub.configure(text_color=th.INK_SOFT)
@@ -104,7 +107,9 @@ class Step:
     def __init__(self, rail, n, key, title, hint="", optional=False):
         self.rail, self.n, self.key, self.title, self.optional = rail, n, key, title, optional
         self.state = "todo"
-        self.card = ctk.CTkFrame(rail.box, fg_color=th.WHITE, corner_radius=th.RAD, border_width=th.BW, border_color=th.LINE)
+        self.card = ctk.CTkFrame(rail.box, fg_color=th.WHITE, corner_radius=th.RAD_CARD, border_width=th.BW,
+                                 border_color=th.CARD_EDGE)
+        th.soft_shadow(self.card)
         self.card.pack(fill=tk.X, pady=(0, 8))
         head = tk.Frame(self.card, bg=th.WHITE, cursor="hand2")
         head.pack(fill=tk.X, padx=10, pady=(8, 6))
@@ -137,13 +142,13 @@ class Step:
         color = self.rail.color
         if state == "done":
             self.circle.configure(text="✓", fg_color=th.SAGE, text_color=th.WHITE)
-            self.card.configure(border_color=th.LINE, border_width=th.BW)
+            self.card.configure(border_color=th.CARD_EDGE, border_width=th.BW)
         elif state == "current":
             self.circle.configure(text=str(self.n), fg_color=color, text_color=th.MODES[self.rail.mode].get("on", th.WHITE))
             self.card.configure(border_color=color, border_width=th.BW + 1)
         else:
             self.circle.configure(text=str(self.n), fg_color=th.TODO, text_color=th.INK)
-            self.card.configure(border_color=th.LINE, border_width=th.BW)
+            self.card.configure(border_color=th.CARD_EDGE, border_width=th.BW)
         if status is not None:
             self.lbl_status.configure(text=status or self.hint)
 
