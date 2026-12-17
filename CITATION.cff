@@ -26,8 +26,8 @@ keywords:
   - sliding angle
   - contact angle hysteresis
   - image analysis
-version: "1.1.0"
-date-released: "2026-12-17"
+version: "1.1.1"
+date-released: "2026-12-18"
 notes: >-
   Copyright (c) 2026 Teeranan Nongnual. Software: PolyForm Noncommercial 1.0.0;
   documentation, images, and data: CC BY-NC 4.0. Developed with support from
