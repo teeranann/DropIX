@@ -29,7 +29,7 @@ try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BUU.Chemistr
 except Exception: pass
 
 # --- Theme ---
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
 APP_TITLE = "DropIX — drop shape analysis software V." + APP_VERSION + " (contact angle · sliding angle · surface tension) (Copyright © 2026)"
 CANVAS_W = 900
 CANVAS_H = int(CANVAS_W * 3 / 4)

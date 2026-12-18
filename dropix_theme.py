@@ -234,11 +234,61 @@ def emoji_safe(root):
     tk.Misc._emoji_safe = True
 
 
+_HICONS = {}
+
+
+def _win_icons(win, ico):
+    """Give the window its own small and big icon (WM_SETICON), loaded from the .ico at the system's own sizes.
+    Tk puts its icon only on the window class, and the Windows 7 task bar then stretches the 16 px picture to
+    32 px, which looks blurry. Applied again whenever the window is mapped (Tk may make a new frame window).
+    Never fails."""
+    try:
+        import ctypes
+        u = ctypes.WinDLL("user32")             # own copy, so these argtypes don't touch windll.user32
+        u.GetParent.restype = ctypes.c_void_p
+        u.GetParent.argtypes = [ctypes.c_void_p]
+        u.LoadImageW.restype = ctypes.c_void_p
+        u.LoadImageW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_int, ctypes.c_int,
+                                 ctypes.c_uint]
+        u.SendMessageW.restype = ctypes.c_void_p
+        u.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+    except Exception:
+        return
+
+    def hicon(px):
+        if (ico, px) not in _HICONS:            # kept for the life of the program: windows keep using them
+            _HICONS[(ico, px)] = u.LoadImageW(None, ico, 1, px, px, 0x10)     # IMAGE_ICON, LR_LOADFROMFILE
+        return _HICONS[(ico, px)]
+
+    def apply(e=None):
+        if e is not None and e.widget is not win:
+            return
+        try:
+            hw = u.GetParent(win.winfo_id())
+            if not hw or getattr(win, "_icon_hwnd", None) == hw:
+                return
+            for kind, metric in ((0, 49), (1, 11)):     # ICON_SMALL: SM_CXSMICON, ICON_BIG: SM_CXICON
+                h = hicon(u.GetSystemMetrics(metric))
+                if h:
+                    u.SendMessageW(hw, 0x80, kind, h)   # WM_SETICON
+            win._icon_hwnd = hw
+        except Exception:
+            pass
+
+    try:
+        win.bind("<Map>", apply, add="+")
+        if win.winfo_ismapped():
+            apply()
+    except Exception:
+        pass
+
+
 def set_icon(win):
     """The DropIX icon on a window (and, as the default, on every window opened from it)."""
     try:
         if os.name == "nt" and os.path.exists(ICON_ICO):
             win.iconbitmap(default=ICON_ICO)
+            _win_icons(win, ICON_ICO)
             return
     except tk.TclError:
         pass
