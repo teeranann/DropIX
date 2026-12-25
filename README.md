@@ -4,8 +4,10 @@ A desktop app (Python · Tkinter · OpenCV · SciPy) for **drop-shape analysis**
 and videos: contact angle, **sliding angle** and surface tension. DropIX (Drop **I**mage e**X**plorer; formerly DropYod / YodYod: named YodYod until 26 November 2026, DropYod until 30 November 2026) is the
 successor of CASTA v2 (Contact Angle & Surface Tension Analyzer); everything CASTA v2 did is still here.
 
-**Version 1.1.2** (18 December 2026). Windows; Python 3.8 (32- or 64-bit) to 3.13.
+**Version 1.1.3** (25 December 2026). Windows; Python 3.8 (32- or 64-bit) to 3.13.
 
+1.1.3: the Young–Laplace fit is about 10 times faster ("Every frame" and the batch). γ agrees with 1.1.2 within
+0.2 % on a real video, and within about 1 % for very small drops (Bo below 0.05), which are not reliable anyway.
 1.1.2: a sharp taskbar icon on Windows 7 (it was the 16 px icon stretched to 32 px).
 1.1.1: DropIX has its own taskbar button and icon (Windows App ID `BUU.Chemistry.DropIX`), apart from DSA Camera.
 1.1.0 changes the look only (the results are the same as 1.0.1): the look of Likit (palette "Daylight"): a warm

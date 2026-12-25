@@ -20,6 +20,7 @@ Public API (used by dropix.py)
 Copyright (c) 2026 Teeranan Nongnual. PolyForm Noncommercial 1.0.0 (same as DropIX).
 """
 from __future__ import annotations
+import functools
 import math
 import numpy as np
 import cv2
@@ -241,18 +242,28 @@ def profile(img, needle_od_mm=1.239, blur=5, px_per_mm=None):
                 needle_w_px=nw, needle_x=(nl, nr), thr=thr, y_tip=y_tip, y_apex=y_apex)
 
 
+@functools.lru_cache(maxsize=16)
 def ba_profile(bo, s_max=12.0):
+    """Outline of a hanging drop (x, z in units of R0, from the apex up) for the Bond number bo.
+
+    The fit asks for the same bo several times in a row (R0 and the apex row do not change the outline), so the
+    last outlines are kept; they are read-only. DOP853 with dense output takes far fewer steps than RK45 held at
+    0.01 (1.1.2 and older), which made one fit last 6-9 s on the instrument PC. Points are closer near the apex,
+    where the outline is steepest in z."""
     def rhs(s, y):
         x, z, phi = y
-        term = 1.0 if x < 1e-9 else math.sin(phi) / x
-        return [math.cos(phi), math.sin(phi), 2.0 - bo * z - term]
+        sn = math.sin(phi)
+        return (math.cos(phi), sn, 2.0 - bo * z - (1.0 if x < 1e-9 else sn / x))
 
     def stop(s, y):
         return y[2] - math.radians(179.0)
     stop.terminal = True
     s0 = 1e-4
-    sol = solve_ivp(rhs, (s0, s_max), [s0, 0.5 * s0 ** 2, s0], max_step=0.01, events=stop, rtol=1e-9, atol=1e-11)
-    return sol.y[0], sol.y[1]
+    sol = solve_ivp(rhs, (s0, s_max), [s0, 0.5 * s0 ** 2, s0], method="DOP853", dense_output=True, events=stop,
+                    rtol=1e-9, atol=1e-11)
+    x, z, _phi = sol.sol(s0 + (sol.t[-1] - s0) * np.linspace(0.0, 1.0, 1501) ** 2)
+    x.setflags(write=False); z.setflags(write=False)
+    return x, z
 
 
 def fit_profile(prof, drho=997.0, exclude_top_frac=0.08):

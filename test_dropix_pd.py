@@ -17,6 +17,20 @@ def test_full_fit_recovers_surface_tension():
         assert res["rms_px"] < 1.0
 
 
+def test_outline_is_exact():
+    """The fast outline against a slow one with very tight tolerances, over the Bond numbers of real drops."""
+    import math
+    from scipy.integrate import solve_ivp
+    for bo in (0.03, 0.08, 0.2, 0.35, 0.6):
+        def rhs(s, y):
+            return [math.cos(y[2]), math.sin(y[2]), 2.0 - bo * y[1] - math.sin(y[2]) / y[0]]
+        x, z = cpd.ba_profile(bo)
+        ref = solve_ivp(rhs, (1e-4, 3.0), [1e-4, 5e-9, 1e-4], method="DOP853", dense_output=True, rtol=1e-12, atol=1e-13)
+        xr, zr, phi = ref.sol(np.linspace(0.002, 3.0, 4000))
+        up = (phi < math.radians(150)) & (zr < 0.98 * z.max()) & (np.cumsum(phi > math.radians(150)) == 0)
+        assert np.abs(np.interp(zr[up], z, x) - xr[up]).max() < 1e-4, bo
+
+
 def test_two_diameter_constants():
     img, true = cpd.synthetic_drop_image(gamma=72.0, bo=0.30, px_per_mm=250.0, seed=2)
     res, prof = cpd.analyse_image(img, 1.239, 997.0)
