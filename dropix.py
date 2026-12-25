@@ -31,7 +31,7 @@ try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BUU.Chemistr
 except Exception: pass
 
 # --- Theme ---
-APP_VERSION = "1.1.5"
+APP_VERSION = "1.1.6"
 APP_TITLE = "DropIX — drop shape analysis software V." + APP_VERSION + " (contact angle · sliding angle · surface tension) (Copyright © 2026)"
 CANVAS_W = 900
 CANVAS_H = int(CANVAS_W * 3 / 4)
@@ -156,6 +156,10 @@ class DropIXApp:
         self.last_mode_calc = None
         self.pd_result = None; self.pd_prof = None
         self.last_crop_box = None; self.video_path = None
+        self.all_frames = None          # the darkest value of every pixel over the video: all drops in one picture
+        self.auto_box = None            # the box around the largest drop and its needle (px of the video)
+        self.box_is_auto = False        # the box on the screen is that one, not one drawn by hand
+        self.see_all = False            # the video shows all_frames now
 
         self.calib_points = []; self.baseline_points = []; self.auto_scale_rect = None
         self.mode = "NONE"
@@ -445,9 +449,12 @@ class DropIXApp:
         s = self._frame_step(rail, "chosen for you: the largest drop", optional=True)
         self._note(s.body, "One picture is measured, and the shape gives γ best when the drop is large, just before it "
                            "falls. DropIX looks for that frame when the video opens. Change it only if you want "
-                           "another drop. Every frame and Batch do not use it.")
+                           "another drop. Every drop and Batch do not use it.")
         s = rail.add("crop", "Crop the drop with the needle", "keep the needle in the box")
-        self._note(s.body, "Drag a box on the video around the drop AND the needle above it. Keep a piece of needle at "
+        self._note(s.body, "The video shows all its frames in one picture, so the largest drop is in it, and a box is "
+                           "drawn for you. Check it, then press Crop.")
+        self.btn_all_frames = self._step_btn(s.body, "🎞  All frames in one picture", self.toggle_all_frames)
+        self._note(s.body, "To draw it yourself: drag a box around the drop AND the needle above it. Keep a piece of needle at "
                            "least as long as the needle is wide (2–3 times is better), and some white on both sides "
                            "and below.")
         self._note(s.body, "Why: the needle width gives the scale (px → mm), and the drop starts where the needle "
@@ -479,11 +486,15 @@ class DropIXApp:
         self._note(s.body, cpd.METHOD_INFO["Young–Laplace fit"])
         self._step_btn(s.body, "Two-diameter (DE, DS)", self.calc_st)
         self._note(s.body, cpd.METHOD_INFO["Two-diameter"])
-        s = rail.add("every", "Every frame: γ over time", "dynamic γ",
-                     optional=True)
-        self._note(s.body, cpd.METHOD_INFO["Every frame"] + " Uses the crop of step 3.")
-        self.ent_st_every = self._entry(s.body, "every n-th frame", "1", 70)
-        self.btn_st_every = self._step_btn(s.body, "🎞  Every frame", self.st_every_frame)
+        s = rail.add("every", "Every drop of the video", "mean ± s.d., γ over time", optional=True)
+        self._note(s.body, cpd.METHOD_INFO["Every drop"] + " Uses the crop of step 3.")
+        self.btn_st_every = self._step_btn(s.body, "💧  Every drop", self.st_every_frame, "ST")
+        more = self._fold(s.body, "Settings", th.WHITE)
+        self.ent_st_every = self._entry(more, "every n-th frame", "1", 70)
+        self.v_st_whole = tk.BooleanVar(value=False)
+        ctk.CTkSwitch(more, text="Also the rest of each drop", variable=self.v_st_whole, font=th.F(th.SZ["small"]),
+                      text_color=th.INK, progress_color=th.MODES["ST"]["tile"]).pack(anchor="w", pady=4)
+        self._note(more, "Fits all frames (slow): shows how γ changes while a drop grows. The result stays the same.")
         self._step_btn(s.body, "■  Stop", lambda: setattr(self, "_st_stop", True))
         self.lbl_st_every = th.LLabel(s.body, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w")
         self.lbl_st_every.pack(fill=tk.X)
@@ -548,6 +559,10 @@ class DropIXApp:
                 rail.reset(key)
             rail.done("video", name)
         self._auto_for = self._auto_k = None            # also when the same file is opened again
+        self.all_frames = self.auto_box = None          # both belong to the video before
+        if self.box_is_auto:
+            self.crop_rect, self.box_is_auto = None, False
+        self.show_all_frames(False)
         self._auto_frame()
 
     def _auto_frame(self):
@@ -567,18 +582,23 @@ class DropIXApp:
 
         def work():
             try:
-                q.put(cpd.best_frame(path, od, stop=lambda: self._auto_q is not q))
+                stop = lambda: self._auto_q is not q
+                scan = cpd.scan_video(path, stop=stop, max_frames=900, picture=True)
+                q.put((cpd.best_frame(path, od, stop=stop, scan=scan), scan))
             except Exception:
-                q.put(None)
+                q.put((None, None))
 
         def poll():
             if self._auto_q is not q:                   # another video was opened
                 return
             try:
-                k = q.get_nowait()
+                k, scan = q.get_nowait()
             except queue.Empty:
                 self.root.after(150, poll)
                 return
+            if scan is not None and scan["picture"] is not None:
+                self.all_frames = cv2.cvtColor(scan["picture"], cv2.COLOR_GRAY2RGB)
+                self.auto_box = cpd.crop_box(scan, scan["picture"].shape)
             if self.sl_frame.get() > 0 or self.is_playing or rail.steps["crop"].state == "done":
                 return                                  # the user was faster: keep what they chose
             if k is None:
@@ -588,6 +608,8 @@ class DropIXApp:
             self.set_frame(k)
             rail.done("frame", f"{self._frame_text()} · chosen for you", go_next=False)
             self._auto_k = k
+            if self.crop_rect is None or self.box_is_auto:
+                self.show_all_frames(True)
         threading.Thread(target=work, daemon=True).start()
         self.root.after(150, poll)
 
@@ -750,15 +772,31 @@ class DropIXApp:
                          r.get("note", "")))
         mk = ".-" if xkey == "t" else "o"          # a batch: points of many drops, not one line through them
         curves = [("γ", [g(r) for r in ok], th.MODES["ST"]["tile"], mk)]
-        if any(r.get("used") for r in ok):          # every frame: which part of each drop the result comes from
-            curves.append(("in the result", [g(r) if r.get("used") else np.nan for r in ok], th.MODES["ST"]["ink"], "."))
         self.results.show_series("ST", title, xlabel, x, curves,
                                  ["frame" if xkey == "t" else "drop", "t (s)" if xkey == "t" else "age (s)", "γ (mN/m)",
                                   "Bo", "rms px", "note"], rows, ylabel="γ / mN m⁻¹")
 
+    def series_drops(self, m, title):
+        """Every drop of a video (dropix_pd.measure_drops) -> the Over time card: the length of the drop with the start
+        and the end of each one, and under it, on the same time, γ."""
+        recs, scan = m["records"], m["scan"]
+        length, unit = (m["length_mm"], "drop length / mm") if m["length_mm"] is not None else (scan["tip"] / scan["scale"], "lowest point / px")
+        spans = [(d["t0"], d["t1"], *[float(scan["t"][k]) for k in cpd.life_frames(d, scan["t"])[[0, -1]]], d["fell"])
+                 for d in m["drops"]]
+        num = lambda v, n: round(v, n) if np.isfinite(v) else ""
+        rows = [(r["frame"] + 1, round(r["t"], 3), "" if r["drop"] is None else r["drop"] + 1, num(r["gamma"], 2), num(r["Bo"], 4),
+                 num(r["rms_px"], 2), r["note"]) for r in recs]
+        used, rest = [r for r in recs if r.get("used")], [r for r in recs if r["ok"] and not r.get("used")]
+        ink, tile = th.MODES["ST"]["ink"], th.MODES["ST"]["tile"]
+        self.results.show_drops("ST", title, (scan["t"], length, unit), spans,
+                                [("in the result", [r["t"] for r in used], [r["gamma"] for r in used], ink)]
+                                + ([("other frames", [r["t"] for r in rest], [r["gamma"] for r in rest], tile)] if rest else []),
+                                (m["totals"]["mean"], m["totals"]["sd"]),
+                                ["frame", "t (s)", "drop", "γ (mN/m)", "Bo", "rms px", "note"], rows)
+
     def st_every_frame(self):
-        """Young–Laplace fit on every (n-th) frame of the video with the crop and turn of the main window: γ against
-        time (dynamic surface tension). Runs in the background; the result goes to the Results column."""
+        """Every drop of the video with the crop and turn of the main window: where each drop starts and falls, and the
+        Young–Laplace fit at 75–95 % of its life. Runs in the background; the result goes to the Results column."""
         if not self.video_path or self.last_crop_box is None:
             messagebox.showinfo("DropIX", "Open the video and crop the drop with the needle at the top first (step 3)")
             return
@@ -770,39 +808,16 @@ class DropIXApp:
         except ValueError:
             messagebox.showerror("DropIX", "Every n-th frame and the needle OD must be numbers"); return
         self._needle_scale_follows_od(od)
-        drho, scale = self.get_drho(), self.scale_factor or None
-        crop, rot, path = self.last_crop_box, self.total_rotation, self.video_path
+        args = (self.video_path, self.last_crop_box, od, self.get_drho(), self.scale_factor or None, self.total_rotation, every,
+                bool(self.v_st_whole.get()))
         self._st_stop = False
-        self._st_q = queue.Queue()
+        self._st_q = q = queue.Queue()
 
         def work():
-            cap = cv2.VideoCapture(path)
-            n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
-            fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-            recs, i = [], 0
-            x1, y1, x2, y2 = crop
-            while not self._st_stop:
-                okf, f = cap.read()
-                if not okf:
-                    break
-                if i % every == 0:
-                    g = cv2.cvtColor(f[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY)
-                    if abs(rot) > 1e-9:
-                        h, w = g.shape[:2]
-                        g = cv2.warpAffine(g, cv2.getRotationMatrix2D((w / 2, h / 2), rot, 1), (w, h), borderMode=cv2.BORDER_REPLICATE)
-                    rec = dict(frame=i, t=i / fps, ok=False, gamma=float("nan"), Bo=float("nan"), rms_px=float("nan"),
-                               DE_mm=float("nan"), note="")
-                    try:
-                        res, _prof = cpd.analyse_image(g, od, drho, px_per_mm=scale)
-                        rec.update(ok=bool(res["rms_px"] < 1.5), gamma=float(res["gamma_fit"]), Bo=float(res["Bo"]),
-                                   rms_px=float(res["rms_px"]), DE_mm=float(res["DE_mm"]), note="" if res["rms_px"] < 1.5 else "poor fit")
-                    except Exception as e:
-                        rec["note"] = str(e)[:60]
-                    recs.append(rec)
-                    self._st_q.put(("p", (i + 1) / n))
-                i += 1
-            cap.release()
-            self._st_q.put(("done", recs))
+            try:
+                q.put(("done", cpd.measure_drops(*args, stop=lambda: self._st_stop, progress=lambda p: q.put(("p", p)))))
+            except Exception as e:
+                q.put(("error", str(e)))
 
         self.lbl_st_every.configure(text="working …")
         self._st_worker = threading.Thread(target=work, daemon=True)
@@ -812,35 +827,55 @@ class DropIXApp:
     def _st_poll(self):
         try:
             while True:
-                m = self._st_q.get_nowait()
-                if m[0] == "p":
-                    self.lbl_st_every.configure(text="working … %d %%" % (100 * m[1]))
+                kind, m = self._st_q.get_nowait()
+                if kind == "p":
+                    self.lbl_st_every.configure(text="working … %d %%" % (100 * m))
+                elif kind == "error":
+                    self.lbl_st_every.configure(text="Fit failed: " + m)
+                    return
                 else:
-                    recs = m[1]
-                    ok = [r for r in recs if r["ok"]]
-                    self.lbl_st_every.configure(text="%d of %d frames fitted" % (len(ok), len(recs)))
-                    if ok:
-                        name = os.path.basename(self.video_path)
-                        drops = cpd.drops_from_frames(recs)
-                        for i, d in enumerate(drops):
-                            for j in d["used"]:
-                                recs[j].update(used=True, note="drop %d: in the result" % (i + 1))
-                        self.series_st(recs, f"surface tension of every frame · {name}")
-                        gm = np.array([d["gamma"] for d in drops])
-                        nd = "%d drop%s" % (len(gm), "" if len(gm) == 1 else "s")
-                        sd = f"{gm.std(ddof=1):.2f}" if len(gm) > 1 else ""
-                        self._report("ST", f"{gm.mean():.2f} mN/m", (f"mean of {nd}, s.d. {sd} mN/m" if sd else "one drop")
-                                     + ", each at 80–95 % of its life",
-                                     [("s.d. of the drops", f"± {sd} mN/m" if sd else "one drop only"), ("drops", str(len(gm))),
-                                      ("lowest / highest drop", f"{gm.min():.2f} / {gm.max():.2f}"),
-                                      ("frames fitted", f"{len(ok)} / {len(recs)}")],
-                                     value=f"{gm.mean():.2f}{' ± ' + sd if sd else ''} mN/m (n = {len(gm)})", how="every frame",
-                                     note=cpd.METHOD_INFO["Every frame"])
-                        self.rails["ST"].done("every", f"{gm.mean():.2f} mN/m · {nd}", go_next=False)
+                    self._st_done(m)
                     return
         except queue.Empty:
             pass
         self.root.after(200, self._st_poll)
+
+    def _st_done(self, m):
+        recs, drops, tot = m["records"], m["results"], m["totals"]
+        self.lbl_st_every.configure(text="%d of %d frames fitted" % (sum(r["ok"] for r in recs), len(recs)))
+        if not drops:
+            self.lbl_st_every.configure(text="No drop was measured: crop the drop with a piece of needle above it")
+            return
+        self.series_drops(m, f"every drop · {os.path.basename(self.video_path)}")
+        nd, n, g = tot["nd"], tot["n"], [d["gamma"] for d in drops]
+        life = "each at %d–%d %% of its life" % (100 * cpd.LIFE[0], 100 * cpd.LIFE[1])
+        sd = f"{tot['sd']:.2f}" if nd > 1 else ""
+        warn = []
+        if m["stopped"]:
+            warn.append("Stopped before the end: only the drops measured so far.")
+        per = float(np.median([d["n"] for d in drops]))
+        if per < 3:
+            warn.append("Only %d frame%s of each drop can be used: feed slower (10 s per drop or more) or record more frames per second."
+                        % (round(per), "" if round(per) == 1 else "s"))
+        far = [d for d, keep in zip(drops, cpd.keep_mask(g)) if not keep]
+        if far:
+            warn.append("Far from the other drops, but still in the mean: " + ", ".join("drop %d (%.1f)" % (d["drop"] + 1, d["gamma"]) for d in far)
+                        + ". Look at it in the video.")
+        lost = len(m["drops"]) - nd
+        if lost:
+            warn.append("%d drops could not be fitted and are not in the mean." % lost)
+        details = [("s.d. of the drops", f"± {sd} mN/m" if sd else "one drop only"), ("drops (nd)", str(nd)), ("frames (n)", str(n)),
+                   ("mean of the frames", f"{tot['mean_frames']:.2f}" + (f" ± {tot['sd_frames']:.2f}" if n > 1 else "")),
+                   ("lowest / highest drop", f"{min(g):.2f} / {max(g):.2f}")]
+        if m["left_out"]:
+            details.append(("small drops left out", str(m["left_out"])))
+        self._report("ST", f"{tot['mean']:.2f} mN/m",
+                     (f"mean of {nd} drops, s.d. {sd} mN/m, " if sd else "one drop, ") + life, details, warn,
+                     value=f"{tot['mean']:.2f}{' ± ' + sd if sd else ''} mN/m (nd = {nd}, n = {n})", how="every drop",
+                     data=dict(gamma=round(tot["mean"], 3), sd_drops=round(tot["sd"], 3) if sd else "", nd=nd, n_frames=n,
+                               gamma_frames=round(tot["mean_frames"], 3), sd_frames=round(tot["sd_frames"], 3) if n > 1 else ""),
+                     note=cpd.METHOD_INFO["Every drop"])
+        self.rails["ST"].done("every", f"{tot['mean']:.2f} mN/m · {nd} drop{'' if nd == 1 else 's'}", go_next=False)
 
     def report_sa(self, res, add=True):
         """A sliding angle from the sliding angle window to the Results column."""
@@ -980,6 +1015,7 @@ class DropIXApp:
         self.cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx); ret, frame = self.cap.read()
         if ret:
             self.original_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            self.see_all = False                        # moving the slider goes back to the frames
             self.update_view()
             self.update_time_display(frame_idx=frame_idx)
             if hasattr(self, "rails"):
@@ -1155,13 +1191,40 @@ class DropIXApp:
             gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
             _, thresh = cv2.threshold(gray, self.v_thresh.get(), 255, cv2.THRESH_BINARY)
             img = cv2.cvtColor(thresh, cv2.COLOR_GRAY2RGB)
-        self.display_frame = img
+        self.display_frame = img                        # what is cropped and measured: always the one frame
+        if self.see_all and self.all_frames is not None and self.all_frames.shape == img.shape:
+            img = self.all_frames
         canvas_w, canvas_h = self.get_vid_canvas_size()
         h,w = img.shape[:2]; r = min(canvas_w/w, canvas_h/h); nw,nh = int(w*r), int(h*r); self.img_scale_left = r
         self.vid_off = ((canvas_w - nw) // 2, (canvas_h - nh) // 2)      # the picture is centred in its panel
         tk_img = ImageTk.PhotoImage(image=Image.fromarray(cv2.resize(img,(nw,nh))))
         self.cv_vid.delete("img"); self.cv_vid.create_image(*self.vid_off, image=tk_img, anchor=tk.NW, tags="img"); self.cv_vid.image = tk_img
-        self.cv_vid.tag_lower("img"); self.draw_crop()
+        self.cv_vid.tag_lower("img")
+        if self.box_is_auto and self.auto_box:          # follows the size of the window
+            ox, oy = self.vid_off
+            self.crop_rect = [self.auto_box[0] * r + ox, self.auto_box[1] * r + oy, self.auto_box[2] * r + ox, self.auto_box[3] * r + oy]
+        self.cv_vid.delete("all_frames")
+        if img is self.all_frames:
+            self.cv_vid.create_text(self.vid_off[0] + 10, self.vid_off[1] + nh - 10, text="All frames in one picture", anchor=tk.SW,
+                                    fill=THEME["accent"], font=th.F(th.SZ["small"], "bold"), tags="all_frames")
+        self.draw_crop()
+
+    def show_all_frames(self, on, box=True):
+        """All frames of the video in one picture (on the left only; the frame that is measured stays the same), with the
+        box around the largest drop and its needle unless one was drawn by hand."""
+        self.see_all = bool(on) and self.all_frames is not None
+        if self.see_all and box and self.auto_box and (self.crop_rect is None or self.box_is_auto):
+            self.box_is_auto = True
+        if self.original_frame is not None:
+            self.update_view()
+
+    def toggle_all_frames(self):
+        if self.all_frames is None:
+            messagebox.showinfo("DropIX", "Open the video first; the picture is ready a few seconds later")
+            return
+        if not self.see_all:                            # asked for: also a new box, in place of the old one
+            self.crop_rect = None
+        self.show_all_frames(not self.see_all)
 
     def get_vid_canvas_size(self):
         canvas_w = max(1, self.cv_vid.winfo_width())
@@ -1178,6 +1241,7 @@ class DropIXApp:
     # --- Crop ---
     def on_vid_click(self,e):
         x,y=e.x,e.y
+        self.box_is_auto = False
         if not self.crop_rect: self.crop_rect=[x,y,x,y]; self.drag_mode='new'; self.start_xy=(x,y)
         else:
             x1,y1,x2,y2=self.crop_rect; th=15
@@ -1209,6 +1273,8 @@ class DropIXApp:
         self.last_crop_box = (x1, y1, x2, y2)
         self.rotated_img = self.cropped_img.copy()
         self.clear_all()
+        if self.see_all:                                # back to the frame that was cropped
+            self.show_all_frames(False)
         if hasattr(self, "rails"):
             wrong = cpd.needle_in_crop(self._gray_work_image()) if self.method == "ST" else ""
             if wrong:

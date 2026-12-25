@@ -92,24 +92,69 @@ def test_best_frame_takes_a_large_drop():
     assert cpd.best_frame(blank, 0.5) is None
 
 
-def test_every_frame_counts_large_drops_only():
-    """gamma starts too low in each drop and jumps when it falls, as in a real video: only 80-95 % of life counts."""
+def growing(lives, fps=5.0, wait=0, bare=100.0):
+    """Row of the lowest point in a video: a bare needle for `wait` frames, then drops of the given lives (frames)."""
+    tip = [bare] * wait
+    for n in lives:
+        tip += list(bare + 10 + 200 * np.sqrt(np.arange(n) / 100.0))
+    return np.arange(len(tip)) / fps, np.array(tip)
+
+
+def test_cut_drops():
+    t, tip = growing([100, 100, 100, 40], wait=200)      # the video ends while the fourth drop is still small
+    tip[250] = np.nan                                    # one frame without light
+    drops, left = cpd.cut_drops(t, tip)
+    assert [(d["i0"], d["i1"], d["fell"]) for d in drops][1:] == [(300, 399, True), (400, 499, True)] and left == 1, (drops, left)
+    assert 199 <= drops[0]["i0"] <= 201 and drops[0]["i1"] == 299      # the wait of the bare needle is not its life
+    k = cpd.life_frames(drops[1], t)
+    assert k[0] == 375 and k[-1] == 394
+    # few frames per drop, and none of them at 75-95 %: the nearest one counts
+    t, tip = growing([4, 4, 4]); drops, left = cpd.cut_drops(t, tip * 1.0)
+    assert len(drops) == 3 and all(len(cpd.life_frames(d, t)) == 1 for d in drops)
+    still, left = cpd.cut_drops(np.arange(50) / 5.0, 200.0 + np.arange(50) % 2)
+    assert len(still) == 1 and not still[0]["fell"] and left == 0       # a drop that hangs still is one drop
+    assert cpd.cut_drops([], []) == ([], 0) and cpd.cut_drops([0, 1, 2], [np.nan] * 3) == ([], 0)
+
+
+def test_drop_results_count_drops_not_frames():
+    t, tip = growing([100, 100, 400]); drops, _left = cpd.cut_drops(t, tip)
     recs = []
-    for n in range(4):
-        life = 100 if n < 3 else 40                     # the video ends while the fourth drop is still small
-        for k in range(life):
-            a = k / 99.0
-            recs.append(dict(t=len(recs) / 5.0, ok=True, gamma=60 + 12 * min(1, a / 0.7) + n, DE_mm=1.6 + 0.9 * a, Bo=0.2 * a))
-        if n < 3:
-            recs[-1]["gamma"] = 200.0
-            recs.append(dict(t=len(recs) / 5.0, ok=False, gamma=float("nan"), DE_mm=float("nan"), Bo=float("nan")))
-    d = cpd.drops_from_frames(recs)
-    assert [round(x["gamma"], 6) for x in d] == [72.0, 73.0, 74.0], d
-    one = cpd.drops_from_frames(recs[:100])
-    assert len(one) == 1 and abs(one[0]["gamma"] - 72) < 1e-6
-    still = [dict(t=k / 5.0, ok=True, gamma=50.0, DE_mm=2.5 + 0.01 * (k % 2), Bo=0.2) for k in range(50)]
-    assert len(cpd.drops_from_frames(still)) == 1       # a drop that hangs still is one drop
-    assert cpd.drops_from_frames([]) == []
+    for j, d in enumerate(drops):
+        for i in cpd.life_frames(d, t):
+            recs.append(dict(t=t[i], drop=j, ok=True, gamma=[70.0, 72.0, 77.0][j], DE_mm=2.5, Bo=0.2))
+    recs.append(dict(t=0.0, drop=None, ok=True, gamma=20.0, DE_mm=1.0, Bo=0.01))      # another frame: not in the result
+    recs[0]["ok"], recs[0]["gamma"] = False, float("nan")
+    res, tot = cpd.drop_results(recs, drops)
+    assert tot["nd"] == 3 and abs(tot["mean"] - 73.0) < 1e-9 and abs(tot["sd"] - np.std([70, 72, 77], ddof=1)) < 1e-9
+    assert tot["n"] == len(recs) - 2 and tot["mean_frames"] > 74      # the long drop has most of the frames
+    assert cpd.drop_results([], [])[1]["nd"] == 0
+
+
+def test_measure_drops_from_a_video():
+    """Drops of known gamma that grow and fall; the light is blocked in one frame: all found, and the picture of all
+    frames still shows the largest drop."""
+    import os, tempfile, cv2
+    sizes = [0.04, 0.07, 0.10, 0.13, 0.15, 0.16, 0.17, 0.18]
+    imgs = []
+    for bo in sizes:
+        im, _t = cpd.synthetic_drop_image(gamma=72.0, bo=bo, od_mm=0.5, px_per_mm=50.0, seed=4)
+        ns = cpd.needle_scale(im, 0.5); x0 = 210 - int((ns["xl"] + ns["xr"]) / 2)
+        c = np.full((420, 420), int(np.percentile(im, 90)), np.uint8)
+        c[:im.shape[0], x0:x0 + im.shape[1]] = im
+        imgs.append(c)
+    path = os.path.join(tempfile.mkdtemp(), "drops.avi")
+    w = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), 4.0, (420, 420))
+    for n, k in enumerate(k for _d in range(3) for k in range(len(sizes)) for _h in range(2)):
+        w.write(cv2.cvtColor(imgs[k] if n != 20 else np.full((420, 420), 5, np.uint8), cv2.COLOR_GRAY2BGR))
+    w.release()
+    scan = cpd.scan_video(path, picture=True)
+    assert np.isnan(scan["tip"][20]) and scan["picture"].mean() > 100
+    box = cpd.crop_box(scan, (420, 420))
+    assert cpd.needle_in_crop(imgs[-1][box[1]:box[3], box[0]:box[2]]) == "", box
+    m = cpd.measure_drops(path, box, 0.5)
+    assert m["totals"]["nd"] == 3 and abs(m["totals"]["mean"] - 72.0) < 1.5, m["totals"]
+    assert len(m["records"]) < scan["n"] / 2 and m["length_mm"] is not None
+    assert len(cpd.measure_drops(path, box, 0.5, whole=True)["records"]) == scan["n"]
 
 
 def test_outlier_rejection():

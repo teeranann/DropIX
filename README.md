@@ -4,7 +4,16 @@ A desktop app (Python · Tkinter · OpenCV · SciPy) for **drop-shape analysis**
 and videos: contact angle, **sliding angle** and surface tension. DropIX (Drop **I**mage e**X**plorer; formerly DropYod / YodYod: named YodYod until 26 November 2026, DropYod until 30 November 2026) is the
 successor of CASTA v2 (Contact Angle & Surface Tension Analyzer); everything CASTA v2 did is still here.
 
-**Version 1.1.5** (25 December 2026). Windows; Python 3.8 (32- or 64-bit) to 3.13.
+**Version 1.1.6** (26 December 2026). Windows; Python 3.8 (32- or 64-bit) to 3.13.
+
+1.1.6: surface tension of a video of many drops ("Every drop", before: "Every frame"):
+- All frames of the video in one picture, with a box drawn around the largest drop and its needle: check it, press Crop.
+- The start and the fall of each drop come from the row of its lowest point (not from the sum of the brightness, which
+  also changes with the light); a frame in which the light was blocked is skipped.
+- Only the frames at 75–95 % of each life are fitted, so it is several times faster. A switch adds the other frames.
+- The result is the mean of the drops ± s.d. between them, with nd (drops) and n (frames); the mean ± s.d. of the frames
+  is shown beside it. Two plots over one time axis: the length of the drop with each start and fall, and γ.
+- Warnings: too few frames per drop, and a drop far from the others (it stays in the mean).
 
 1.1.5: TH / EN beside About changes the language of the window at once (tables, CSV files and plots stay English);
 A− / A+ change the size of the contents, which now follows the screen (85 % on 1600 × 900).
@@ -52,8 +61,7 @@ Full screen, four panels, one bright colour per method (contact angle sky, surfa
 - **Right:** the result card in the method's colour (the number large, stat tiles, warnings) and every result of the
   session, to copy or save as one CSV (`ca_*`, `st_*`, `sa_*` columns).
 - **Over time** (results column): plot and table of the last whole-video analysis — contact angle of every frame
-  (θ left / right / mean), surface tension of every frame (dynamic γ, new: Young–Laplace fit on every n-th frame with
-  the crop and turn), sliding angle (tilt of every frame and the contact points), pendant batch (γ against drop age).
+  (θ left / right / mean), surface tension of every drop (length of the drop and γ, one above the other), sliding angle (tilt of every frame and the contact points), pendant batch (γ against drop age).
   Copy or save it as CSV.
 - **Sizes:** one font scale for the whole app, drawn for a 1920-px-wide screen and enlarged by the same factor on a
   bigger one (×2 on a 4K screen).

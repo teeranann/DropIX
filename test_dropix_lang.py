@@ -29,9 +29,9 @@ def test_long_texts_have_thai():
 
 def test_numbers_and_names_survive():
     assert th("frame 133 · 00:26:400 · chosen for you") == "เฟรม 133 · 00:26:400 · เลือกให้เอง"
-    t = th("mean of 7 drops, s.d. 1.41 mN/m, each at 80–95 % of its life")
-    assert "7" in t and "1.41 mN/m" in t and "80–95 %" in t
-    assert th("surface tension of every frame · test-4.mp4").endswith(" · test-4.mp4")
+    t = th("mean of 7 drops, s.d. 1.41 mN/m, each at 75–95 % of its life")
+    assert "7" in t and "1.41 mN/m" in t and "75–95 %" in t
+    assert th("every drop · test-4.mp4").endswith(" · test-4.mp4")
     assert th("  Original video") == "  วิดีโอต้นฉบับ"
     for same in ("66.45 mN/m", "0.19 px", "20261225_165657_test-4-MN-VIDEO.mp4", "", "✓", "12", "Young-Laplace"):
         assert th(same) == same, same

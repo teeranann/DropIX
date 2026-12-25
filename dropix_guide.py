@@ -74,7 +74,7 @@ GUIDE = {
                "The outline of the drop, to a fraction of a pixel, on both sides.",
                "Young–Laplace fit: the equation is solved for apex radius R₀ and shape factor β and fitted to all "
                "edge points (least squares) → γ. Two-diameter: D_E and D_S are read and 1/H = a·S^b.",
-               "Every frame: γ against time; the result is the mean of the drops, each at 80–95 % of its life. Batch: many videos → γ against ln c → CMC."],
+               "Every drop: its start and its fall are found from its lowest point; γ is the mean of the drops ± s.d., each at 75–95 % of its life. Batch: many videos → γ against ln c → CMC."],
         symbols=[("γ", "surface tension (mN/m)"),
                  ("Δρ", "density of the liquid minus that of the air (kg/m³)"),
                  ("g", "9.81 m/s²"),
@@ -87,7 +87,7 @@ GUIDE = {
               "gives γ with a large error.",
               "Enter the right needle OD and Δρ: γ goes with Δρ and with the square of the scale.",
               "Keep the needle vertical and the background evenly bright.",
-              "Surfactants lower γ with time as they reach the surface: use Every frame to see it."],
+              "Surfactants lower γ with time as they reach the surface: use Every drop with “Also the rest of each drop” to see it."],
         refs=["F. Bashforth, J. C. Adams, An Attempt to Test the Theories of Capillary Action, Cambridge 1883.",
               "J. M. Andreas, E. A. Hauser, W. B. Tucker, J. Phys. Chem. 42 (1938) 1001.",
               "J. D. Berry et al., J. Colloid Interface Sci. 454 (2015) 226 (pendant drop tensiometry).",

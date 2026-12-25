@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
 import customtkinter as ctk
+import numpy as np
 
 import dropix_theme as th
 
@@ -98,7 +99,7 @@ class ResultsPanel(ctk.CTkFrame):
         th.label(oh, "Over time", th.SZ["title"], "bold").pack(side=tk.LEFT)
         self.lbl_series = th.LLabel(oh, text="", font=th.F(th.SZ["small"]), text_color=th.INK_SOFT, anchor="w")
         self.lbl_series.pack(side=tk.LEFT, padx=8)
-        self.series_hint = th.LLabel(ot, text="Every frame (contact angle or surface tension), a sliding angle, or a batch "
+        self.series_hint = th.LLabel(ot, text="Every frame (contact angle), every drop (surface tension), a sliding angle, or a batch "
                                               "puts its values against time here.", font=th.F(th.SZ["small"]),
                                      text_color=th.INK_SOFT, anchor="w", justify="left", wraplength=500)
         self.series_hint.pack(fill=tk.X, padx=14, pady=(0, 10))
@@ -176,40 +177,82 @@ class ResultsPanel(ctk.CTkFrame):
     def show_series(self, kind, title, xlabel, x, curves, cols, rows, ylabel=""):
         """Values against time of one whole-video analysis. curves: (label, y values, colour, marker); cols: table
         headings; rows: table rows (tuples)."""
-        self.series = dict(kind=kind, title=title, cols=list(cols), rows=[list(r) for r in rows])
-        self.set_wide(bool(self.wide), force=True)          # the Over time card appears with its first values
-        self.lbl_series.configure(text=title)
-        self.series_hint.pack_forget()
-        self.plot_box.pack(fill=tk.X, padx=8)
-        self.series_table_box.pack(fill=tk.X, padx=12, pady=(6, 4))
-        self.series_btns.pack(fill=tk.X, padx=12, pady=(2, 10))
-        try:
-            import matplotlib
-            matplotlib.use("TkAgg")
-            from matplotlib.figure import Figure
-            from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-        except Exception:
+        fig = self._series_open(kind, title, cols, rows, 300)
+        if fig is None:
             return
-        for w in self.plot_box.winfo_children():
-            w.destroy()
-        fig = Figure(figsize=(5.2, 2.6), dpi=th.fig_dpi(), layout="constrained")
         ax = fig.add_subplot(111)
         for label, y, color, marker in curves:
             ax.plot(x, y, marker, ms=3, color=color, label=label, lw=1.2)
         ax.set_xlabel(xlabel, fontsize=10)
         if ylabel:
             ax.set_ylabel(ylabel, fontsize=10)
+        self._axis_look(ax)
+        if len(curves) > 1:
+            ax.legend(fontsize=9, frameon=False)
+        self._series_draw(fig)
+
+    def show_drops(self, kind, title, length, spans, points, mean, cols, rows):
+        """Every drop of a video, two plots over one time axis. Upper: the length of the drop (length: t, values, axis
+        label) with the start and the end of each drop. Lower: γ (points: label, t, values, colour) with the mean and
+        s.d. of the drops. spans: (start, end, from, to, fell) of each drop; from-to is the part that counts, tinted."""
+        fig = self._series_open(kind, title, cols, rows, 440)
+        if fig is None:
+            return
+        tint, ink = th.MODES[kind]["tint"], th.MODES[kind]["ink"]
+        a1, a2 = fig.subplots(2, 1, sharex=True, gridspec_kw=dict(height_ratios=(1, 1.15)))
+        t, y, ylabel = length
+        for k, (_t0, _t1, w0, w1, _fell) in enumerate(spans):
+            pad = 0.15 * max(t[1] - t[0], 1e-9) if len(t) > 1 else 0        # one frame is a line, still to be seen
+            for ax in (a1, a2):
+                ax.axvspan(w0 - pad, w1 + pad, color=tint, lw=0, zorder=0, label="75–95 % of life" if k == 0 and ax is a1 else None)
+        a1.plot(t, y, "-", color=th.INK_SOFT, lw=1.3)
+        at = lambda when: float(np.interp(when, t[np.isfinite(y)], y[np.isfinite(y)]))
+        a1.plot([s[0] for s in spans], [at(s[0]) for s in spans], "^", color="#1E9E5E", ms=6, mec="white", mew=0.6, label="start")
+        end = [s for s in spans if s[4]]
+        a1.plot([s[1] for s in end], [at(s[1]) for s in end], "v", color="#B91C1C", ms=6, mec="white", mew=0.6, label="falls")
+        if len(spans) <= 20:
+            for k, s in enumerate(spans):
+                a1.annotate(str(k + 1), ((s[0] + s[1]) / 2, 0.02), xycoords=("data", "axes fraction"), ha="center", fontsize=8, color=th.INK_SOFT)
+        a1.set_ylabel(ylabel, fontsize=10)
+        a1.set_ylim(top=a1.get_ylim()[1] + 0.08 * np.ptp(a1.get_ylim()))
+        a1.legend(fontsize=8, frameon=False, ncol=3, loc="lower right", bbox_to_anchor=(1.0, 0.98), borderaxespad=0, handletextpad=0.4, columnspacing=1.2)
+        for label, x, g, color in points[::-1]:                              # the frames in the result on top
+            a2.plot(x, g, "o", ms=4, color=color, mec="white", mew=0.4, label=label)
+        m, sd = mean
+        if np.isfinite(sd):
+            a2.axhspan(m - sd, m + sd, color=th.INK_SOFT, alpha=0.12, lw=0)
+        a2.axhline(m, color=ink, lw=1.2, ls="--")
+        a2.set_title("mean of the drops %.2f%s mN/m" % (m, " ± %.2f" % sd if np.isfinite(sd) else ""), fontsize=9, loc="left", color=th.INK)
+        if len(points) > 1:                                                  # young drops give wild values: keep the scale readable
+            v = np.array(points[0][2]); o = np.array(points[1][2])
+            lo, hi = min(v.min(), np.percentile(o, 10)), max(v.max(), np.percentile(o, 98))
+            a2.set_ylim(lo - 0.08 * (hi - lo) - 0.5, hi + 0.08 * (hi - lo) + 0.5)
+            a2.legend(fontsize=8, frameon=False, ncol=2, loc="lower right", bbox_to_anchor=(1.0, 0.98), borderaxespad=0, handletextpad=0.2)
+        a2.set_xlabel("time / s", fontsize=10)
+        a2.set_ylabel("γ / mN m⁻¹", fontsize=10)
+        for ax in (a1, a2):
+            self._axis_look(ax)
+        a1.tick_params(labelbottom=False)
+        self._series_draw(fig)
+
+    @staticmethod
+    def _axis_look(ax):
         ax.tick_params(labelsize=9)
         ax.ticklabel_format(axis="y", useOffset=False)      # 71.81, not +7.181e1 and 0.008
         ax.grid(alpha=0.25)
         for sp in ("top", "right"):
             ax.spines[sp].set_visible(False)
-        if len(curves) > 1:
-            ax.legend(fontsize=9, frameon=False)
-        self._series_fig = fig
-        cv = FigureCanvasTkAgg(fig, master=self.plot_box)
-        cv.draw()
-        cv.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+
+    def _series_open(self, kind, title, cols, rows, height):
+        """The Over time card with its table; returns an empty figure for the plot (None without matplotlib)."""
+        self.series = dict(kind=kind, title=title, cols=list(cols), rows=[list(r) for r in rows])
+        self.set_wide(bool(self.wide), force=True)          # the Over time card appears with its first values
+        self.lbl_series.configure(text=title)
+        self.series_hint.pack_forget()
+        self.plot_box.configure(height=th.PX(height))
+        self.plot_box.pack(fill=tk.X, padx=8)
+        self.series_table_box.pack(fill=tk.X, padx=12, pady=(6, 4))
+        self.series_btns.pack(fill=tk.X, padx=12, pady=(2, 10))
         self.stv.configure(columns=[str(k) for k in range(len(cols))])
         for k, c in enumerate(cols):
             self.stv.heading(str(k), text=c)
@@ -217,6 +260,22 @@ class ResultsPanel(ctk.CTkFrame):
         self.stv.delete(*self.stv.get_children())
         for r in rows:
             self.stv.insert("", tk.END, values=["" if v is None else v for v in r])
+        for w in self.plot_box.winfo_children():
+            w.destroy()
+        try:
+            import matplotlib
+            matplotlib.use("TkAgg")
+            from matplotlib.figure import Figure
+        except Exception:
+            return None
+        return Figure(figsize=(5.2, 2.6 * height / 300.0), dpi=th.fig_dpi(), layout="constrained")
+
+    def _series_draw(self, fig):
+        from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+        self._series_fig = fig
+        cv = FigureCanvasTkAgg(fig, master=self.plot_box)
+        cv.draw()
+        cv.get_tk_widget().pack(fill=tk.BOTH, expand=True)
 
     def _series_text(self):
         s = self.series

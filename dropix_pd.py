@@ -33,8 +33,9 @@ METHOD_INFO = {
                          "number. Scale from the needle in the same picture. Recommended.",
     "Two-diameter": "γ from two widths: the widest (DE) and the one DE above the bottom (DS), with the Bashforth–Adams "
                     "table fit. A quick check; needs a scale.",
-    "Every frame": "The Young–Laplace fit on every frame: γ against time. The result is the mean of the drops, "
-                   "each measured while it is large (80–95 % of its life); small or falling drops are not in it.",
+    "Every drop": "Finds where each drop starts and falls from the position of its lowest point, and fits only the "
+                  "frames at 75–95 % of its life, when it is large and still at rest. The result is the mean of the "
+                  "drops ± s.d. (nd = drops, n = frames).",
     "Batch": "Every drop in many videos at one drop age; γ against ln c gives the CMC and the surface excess.",
 }
 
@@ -492,14 +493,28 @@ def detect_cycles(path, width=270, crop=None, progress=None, stop=None, use_ffmp
     return dict(times=times.tolist(), apex=[float(x) for x in apex], cycles=cyc, needle=needle, fps=vr.fps, n=vr.n, apex_range=rng)
 
 
-def best_frame(path, od_mm=NEEDLE_OD_MM, stop=None, max_frames=900):
-    """The frame to measure in a video of hanging drops, found without help: the largest drop, late in its life
-    (90 % of the time to detach) but not at the moment it lets go. Returns the frame number, or None when no frame
-    can be fitted (not a pendant drop, or no needle in the picture)."""
+def turned(gray, angle):
+    """The picture turned about its middle by angle (degrees), as the main window does it."""
+    if abs(angle) < 1e-9:
+        return gray
+    h, w = gray.shape[:2]
+    return cv2.warpAffine(gray, cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1), (w, h), borderMode=cv2.BORDER_REPLICATE)
+
+
+SCAN_W = 270             # the width the pictures are made smaller to when only the lowest point of the drop is needed
+
+
+def scan_video(path, crop=None, angle=0.0, stop=None, progress=None, max_frames=None, picture=False):
+    """One pass over the video, without any fit. For each frame looked at: the row of the lowest point of the drop.
+    Returns a dict: idx (frame numbers), t (s), tip (rows, NaN when there is no drop or no light), boxes (left, right,
+    lowest row of needle + drop, or None), scale (size here / size in the video), needle_w (px here), fps, n and, when
+    asked for, picture: the darkest value of every pixel over the video, so all sizes of the drops are in one picture.
+    Frames in which the light was blocked are not in it: one of them would make the whole picture black."""
     vr = VideoReader(path)
     try:
-        step = max(1, int(math.ceil(vr.n / max_frames)))
-        idx, apex, boxes, needle, i = [], [], [], None, 0
+        step = max(1, int(math.ceil(vr.n / max_frames))) if max_frames else 1
+        idx, tip, boxes, needle, i = [], [], [], None, 0
+        pic, pic_light, levels, outside, scale = None, 0.0, [], [], 1.0
         while not (stop and stop()):
             if i % step:
                 if not vr.cap.grab():
@@ -509,28 +524,191 @@ def best_frame(path, od_mm=NEEDLE_OD_MM, stop=None, max_frames=900):
             ok, f = vr.cap.read()
             if not ok:
                 break
-            f = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
-            f = cv2.resize(f, (270, max(2, int(round(f.shape[0] * 270 / f.shape[1])))), interpolation=cv2.INTER_AREA)
+            full = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
+            if crop is not None:
+                x1, y1, x2, y2 = crop
+                full = turned(full[y1:y2, x1:x2], angle)
+            scale = min(1.0, SCAN_W / float(full.shape[1]))
+            f = full if scale == 1.0 else cv2.resize(full, (SCAN_W, max(2, int(round(full.shape[0] * scale)))), interpolation=cv2.INTER_AREA)
             a, box = np.nan, None
+            # Half way between the drop and the background, not Otsu: the light is uneven, and Otsu would split the
+            # background of a whole picture. A drop that is letting go (a pale double image at a long exposure) is
+            # then not dark any more. A crop has less background, so its light level is read higher up.
+            dark, light = np.percentile(f, 0.5), np.percentile(f, 75 if crop is None else 90)
+            lit = light >= 0.75 * np.median(levels) if len(levels) >= 3 else True
+            levels.append(light)
+            m = (cv2.GaussianBlur(f, (3, 3), 0) < (dark + light) / 2).astype(np.uint8)
+            out = 0.0
+            if lit and light - dark >= 40:
+                try:
+                    if needle is None:
+                        needle = find_needle(m)
+                    filled = drop_component(m, *needle)
+                    rows, cols = np.where(filled.any(axis=1))[0], np.where(filled.any(axis=0))[0]
+                    a, box = float(rows[-1]), (int(cols[0]), int(cols[-1]), int(rows[-1]))
+                    out = float(m.mean() - (m & filled).mean())              # dark, but not the needle or the drop
+                    outside.append(out)
+                except RuntimeError:
+                    pass
+            if picture and lit and out <= (np.median(outside) if outside else 0.0) + 0.03:
+                if pic is None or light > 1.4 * pic_light:                   # the light was turned on or up: start again
+                    pic, pic_light = full.copy(), light
+                else:
+                    np.minimum(pic, full, out=pic)
+            idx.append(i); tip.append(a); boxes.append(box); i += 1
+            if progress and len(idx) % 20 == 0:
+                progress(min(1.0, i / max(1, vr.n)))
+        return dict(idx=np.array(idx, int), t=np.array(idx, float) / vr.fps, tip=np.array(tip, float), boxes=boxes, scale=scale,
+                    needle_w=None if needle is None else needle[1] - needle[0] + 1, picture=pic, fps=vr.fps, n=vr.n)
+    finally:
+        vr.close()
+
+
+def crop_box(scan, shape):
+    """The box (x1, y1, x2, y2; px of the video) around the largest drop, with white at the sides and below and a piece
+    of needle above. None when no drop was seen. shape: of the pictures of the video."""
+    bx = [b for b in scan["boxes"] if b is not None]
+    if not bx or not scan["needle_w"]:
+        return None
+    k, h, w = scan["scale"], shape[0], shape[1]
+    b = np.array(bx, float) / k
+    x0, x1 = np.percentile(b[:, 0], 2), np.percentile(b[:, 1], 98)
+    lowest, highest = np.percentile(b[:, 2], 98), np.percentile(b[:, 2], 2)     # large drop | bare needle or small drop
+    pad = 0.3 * (x1 - x0) + 8
+    top = max(0.0, highest - 5.0 * scan["needle_w"] / k)
+    return int(max(0, x0 - pad)), int(top), int(min(w, x1 + pad)), int(min(h, lowest + pad))
+
+
+def cut_drops(t, tip, min_range=4.0):
+    """Where each drop starts and ends, from the row of its lowest point: the row goes down while the drop grows and
+    jumps back up when it falls. Returns (drops, left_out). Drops: dicts with i0, i1 (first and last index), t0, t1 and
+    fell (False: still hanging at the end of the video). The time a bare needle waits before a drop is not part of
+    its life. Left out (counted): drops that end while they are still small, such as the last one of a video."""
+    t, a = np.asarray(t, float), np.array(tip, float)
+    ok = np.where(np.isfinite(a))[0]
+    if len(ok) < 3:
+        return [], 0
+    a = a[ok[np.maximum(np.searchsorted(ok, np.arange(len(a)), side="right") - 1, 0)]]      # no drop seen: as before it
+    lo, hi = np.percentile(a, 2), np.percentile(a, 98)
+    rng = hi - lo
+    if rng < min_range:                                                     # one drop that hangs still
+        return [dict(i0=int(ok[0]), i1=int(ok[-1]), t0=float(t[ok[0]]), t1=float(t[ok[-1]]), fell=False)], 0
+    falls = np.where(np.diff(a) < -0.3 * rng)[0]                            # the last frame of each drop
+    segs = []
+    for b, e, fell in zip(np.r_[0, falls + 1], np.r_[falls, len(a) - 1], [True] * len(falls) + [False]):
+        if e - b < 2:                                                       # a stray frame while a drop falls
+            continue
+        s = a[b:e + 1]
+        top = int(np.argmax(s))
+        low = np.where(s[:top + 1] <= s[:top + 1].min() + 0.05 * rng)[0]    # the last moment before it grows
+        i0 = b + int(low[-1])
+        segs.append(dict(i0=int(i0), i1=int(e), t0=float(t[i0]), t1=float(t[e]), fell=bool(fell), size=float(s.max() - lo)))
+    done = [d["size"] for d in segs if d["fell"]]
+    need = 0.8 * np.median(done) if done else 0.5 * rng
+    drops = [d for d in segs if d["size"] >= need and d["i1"] - d["i0"] >= 2]
+    # a bare needle after the last drop is not a drop that was left out
+    return drops, sum(1 for d in segs if d not in drops and d["size"] > 0.15 * rng)
+
+
+LIFE = (0.75, 0.95)      # the part of a drop's life that counts: large, but not letting go yet
+
+
+def life_frames(drop, t, life=LIFE):
+    """The indices of the frames of a drop (from cut_drops) that count: at 75–95 % of its life, at least one."""
+    k = np.arange(drop["i0"], drop["i1"] + 1)
+    age = (np.asarray(t, float)[k] - drop["t0"]) / max(drop["t1"] - drop["t0"], 1e-9)
+    use = k[(age >= life[0] - 1e-9) & (age <= life[1] + 1e-9)]
+    return use if len(use) else k[[int(np.argmin(np.abs(age - sum(life) / 2)))]]
+
+
+def drop_results(records, drops):
+    """γ of each drop: the median of its frames that count. records: the fits (dicts with drop = number of the drop or
+    None, ok, gamma, DE_mm, Bo). Returns (one dict for each drop with a good fit: drop, gamma, n, used = indices into
+    records; totals). Totals: mean and sd between the drops with nd, and over all frames with n. The s.d. to report is
+    the one between the drops: the frames of one drop are not separate measurements."""
+    out = []
+    for j, d in enumerate(drops):
+        used = [i for i, r in enumerate(records) if r.get("drop") == j and r.get("ok") and np.isfinite(r["gamma"])]
+        if used:
+            med = lambda k: float(np.median([records[i][k] for i in used]))
+            out.append(dict(drop=j, t0=d["t0"], t1=d["t1"], gamma=med("gamma"), DE_mm=med("DE_mm"), Bo=med("Bo"), n=len(used), used=used))
+    g = np.array([d["gamma"] for d in out])
+    f = np.array([records[i]["gamma"] for d in out for i in d["used"]])
+    sd = lambda x: float(x.std(ddof=1)) if len(x) > 1 else float("nan")
+    tot = dict(nd=len(g), mean=float(g.mean()) if len(g) else float("nan"), sd=sd(g),
+               n=len(f), mean_frames=float(f.mean()) if len(f) else float("nan"), sd_frames=sd(f))
+    return out, tot
+
+
+def measure_drops(path, crop, od_mm=NEEDLE_OD_MM, drho=997.0, px_per_mm=None, angle=0.0, every=1, whole=False, stop=None,
+                  progress=None):
+    """Every drop of a video: find the drops (scan_video, cut_drops), then the Young–Laplace fit on the frames at
+    75–95 % of each life. whole: also on the other frames (dynamic γ; slow), which are not in the result.
+    Returns a dict: records (the fitted frames), drops, left_out, results and totals (drop_results), scan, length_mm
+    (length of the drop below the needle in every frame scanned, or None), stopped."""
+    say = progress or (lambda p: None)
+    scan = scan_video(path, crop, angle, stop=stop, progress=lambda p: say(0.3 * p))
+    drops, left_out = cut_drops(scan["t"], scan["tip"])
+    want = {}
+    for j, d in enumerate(drops):
+        k = life_frames(d, scan["t"])
+        k = k[::max(1, int(every))] if every > 1 else k
+        want.update((int(scan["idx"][i]), j) for i in k)
+    if whole:
+        for i in scan["idx"][::max(1, int(every))]:
+            want.setdefault(int(i), None)
+    recs, ends, scales = [], [], []
+    vr = VideoReader(path)
+    try:
+        x1, y1, x2, y2 = crop
+        last, i = (max(want) if want else -1), 0
+        while i <= last and not (stop and stop()):
+            if i not in want:
+                if not vr.cap.grab():
+                    break
+                i += 1
+                continue
+            okf, f = vr.cap.read()
+            if not okf:
+                break
+            g = turned(cv2.cvtColor(f[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY), angle)
+            rec = dict(frame=i, t=i / vr.fps, drop=want[i], ok=False, gamma=float("nan"), Bo=float("nan"),
+                       rms_px=float("nan"), DE_mm=float("nan"), note="")
             try:
-                # The whole picture, not a crop: the light is uneven, and Otsu would split the background instead of
-                # the drop. Half way between the drop and the background; a drop that is letting go (a pale double
-                # image at a long exposure) is then not dark any more.
-                dark, light = np.percentile(f, 0.5), np.percentile(f, 75)
-                if light - dark < 40:
-                    raise RuntimeError("no drop")
-                m = (cv2.GaussianBlur(f, (3, 3), 0) < (dark + light) / 2).astype(np.uint8)
-                if needle is None:
-                    needle = find_needle(m)
-                filled = drop_component(m, *needle)
-                rows, cols = np.where(filled.any(axis=1))[0], np.where(filled.any(axis=0))[0]
-                a, box = rows[-1], (cols[0], cols[-1], rows[-1])
-            except RuntimeError:
-                pass
-            idx.append(i); apex.append(float(a)); boxes.append(box); i += 1
-        if (stop and stop()) or not np.isfinite(apex).any():
-            return None
-        idx, apex = np.array(idx), np.array(apex)
+                res, prof = analyse_image(g, od_mm, drho, px_per_mm=px_per_mm)
+                good = bool(res["rms_px"] < 1.5)
+                rec.update(ok=good, gamma=float(res["gamma_fit"]), Bo=float(res["Bo"]), rms_px=float(res["rms_px"]),
+                           DE_mm=float(res["DE_mm"]), note="" if good else "poor fit")
+                if good:
+                    ends.append(prof["y_tip"]); scales.append(prof["px_per_mm"])
+            except Exception as e:
+                rec["note"] = str(e)[:60]
+            recs.append(rec); i += 1
+            say(0.3 + 0.7 * len(recs) / max(1, len(want)))
+    finally:
+        vr.close()
+    results, totals = drop_results(recs, drops)
+    for r in results:
+        for i in r["used"]:
+            recs[i].update(used=True, note="drop %d: in the result" % (r["drop"] + 1))
+    length = None
+    if ends:
+        length = np.maximum(0.0, (scan["tip"] / scan["scale"] - np.median(ends)) / np.median(scales))
+    return dict(records=recs, drops=drops, left_out=left_out, results=results, totals=totals, scan=scan, length_mm=length,
+                stopped=bool(stop and stop()))
+
+
+def best_frame(path, od_mm=NEEDLE_OD_MM, stop=None, max_frames=900, scan=None):
+    """The frame to measure in a video of hanging drops, found without help: the largest drop, late in its life
+    (90 % of the time to detach) but not at the moment it lets go. Returns the frame number, or None when no frame
+    can be fitted (not a pendant drop, or no needle in the picture). scan: from scan_video, when it is there already."""
+    if scan is None:
+        scan = scan_video(path, stop=stop, max_frames=max_frames)
+    idx, apex, boxes = scan["idx"], scan["tip"], scan["boxes"]
+    if (stop and stop()) or not np.isfinite(apex).any():
+        return None
+    vr = VideoReader(path)
+    try:
         lo, hi = np.nanpercentile(apex, 2), np.nanpercentile(apex, 98)
         falls = np.where(np.diff(apex) < -0.3 * max(hi - lo, 4.0))[0]       # the last frame of each drop
         cand = []
@@ -550,7 +728,7 @@ def best_frame(path, od_mm=NEEDLE_OD_MM, stop=None, max_frames=900):
                 return None
             try:
                 g = vr.frame(int(idx[k]))
-                x0, x1, y1 = (v * g.shape[1] / 270.0 for v in boxes[k])     # the drop and its needle only
+                x0, x1, y1 = (v / scan["scale"] for v in boxes[k])           # the drop and its needle only
                 pad = 0.25 * (x1 - x0) + 8
                 r = analyse_image(g[:int(y1 + pad), max(0, int(x0 - pad)):int(x1 + pad)], od_mm)[0]
             except Exception:
@@ -563,38 +741,6 @@ def best_frame(path, od_mm=NEEDLE_OD_MM, stop=None, max_frames=900):
         return None
     finally:
         vr.close()
-
-
-LIFE = (0.80, 0.95)      # the part of a drop's life that counts: large, but not letting go yet
-
-
-def drops_from_frames(records, life=LIFE):
-    """γ of each drop from the fits of every frame (dicts with t, ok, gamma, DE_mm, Bo). A young drop is nearly round
-    and gives a wrong γ, and the last frames before it falls are not at rest, so each drop counts with the median of
-    its frames at 80–95 % of its life. Returns a list of dicts (t0, t1, gamma, DE_mm, Bo, used = indices into
-    records); the last drop is left out when the video ends while it is still small."""
-    ok = [i for i, r in enumerate(records) if r.get("ok") and np.isfinite(r["gamma"]) and np.isfinite(r.get("DE_mm", np.nan))]
-    if not ok:
-        return []
-    t = np.array([records[i]["t"] for i in ok]); de = np.array([records[i]["DE_mm"] for i in ok])
-    lo, hi = np.percentile(de, 2), np.percentile(de, 98)
-    falls = np.where(np.diff(de) < -max(0.3 * (hi - lo), 0.1 * hi))[0]          # the next frame is a new, small drop
-    edges = np.r_[0, falls + 1, len(ok)]
-    drops = []
-    for a, b in zip(edges[:-1], edges[1:]):
-        if b - a < 3 and len(edges) > 2:                                         # a stray frame while a drop falls
-            continue
-        age = (t[a:b] - t[a]) / max(t[b - 1] - t[a], 1e-9)
-        k = np.where((age >= life[0] - 1e-9) & (age <= life[1] + 1e-9))[0]
-        if len(k) == 0:
-            k = np.array([int(np.argmin(np.abs(age - 0.9)))])
-        rs = [records[ok[a + j]] for j in k]
-        drops.append(dict(t0=float(t[a]), t1=float(t[b - 1]), gamma=float(np.median([r["gamma"] for r in rs])),
-                          DE_mm=float(np.median([r["DE_mm"] for r in rs])), Bo=float(np.median([r["Bo"] for r in rs])),
-                          used=[ok[a + j] for j in k]))
-    if len(drops) > 1 and drops[-1]["DE_mm"] < 0.9 * np.median([d["DE_mm"] for d in drops[:-1]]):
-        drops.pop()
-    return drops
 
 
 def pick(cycles, max_cycles):

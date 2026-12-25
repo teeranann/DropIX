@@ -83,14 +83,18 @@ TH = {
     'Compare fits': 'เทียบวิธีฟิต',
     'a drop hanging from the needle': 'หยดแขวนที่ปลายเข็ม',
     'chosen for you: the largest drop': 'เลือก|ให้|เอง: หยด|ที่|ใหญ่|ที่สุด',
-    'One picture is measured, and the shape gives γ best when the drop is large, just before it falls. DropIX looks for that frame when the video opens. Change it only if you want another drop. Every frame and Batch do not use it.':
-        'การ|วัด|ใช้|ภาพ|เดียว และ|รูปทรง|หยด|ให้|ค่า γ ดี|ที่สุด|เมื่อ|หยด|ใหญ่ ก่อน|จะ|หลุด|เล็กน้อย DropIX หา|เฟรม|นี้|ให้|เอง|เมื่อ|เปิด|วิดีโอ เปลี่ยน|เฉพาะ|เมื่อ|อยาก|วัด|หยด|อื่น ส่วน "ทุก|เฟรม" และ Batch ไม่|ใช้|ขั้น|นี้',
+    'One picture is measured, and the shape gives γ best when the drop is large, just before it falls. DropIX looks for that frame when the video opens. Change it only if you want another drop. Every drop and Batch do not use it.':
+        'การ|วัด|ใช้|ภาพ|เดียว และ|รูปทรง|หยด|ให้|ค่า γ ดี|ที่สุด|เมื่อ|หยด|ใหญ่ ก่อน|จะ|หลุด|เล็กน้อย DropIX หา|เฟรม|นี้|ให้|เอง|เมื่อ|เปิด|วิดีโอ เปลี่ยน|เฉพาะ|เมื่อ|อยาก|วัด|หยด|อื่น ส่วน "ทุก|หยด" และ Batch ไม่|ใช้|ขั้น|นี้',
     'Crop the drop with the needle': 'ครอปหยดให้ติดเข็ม',
     'keep the needle in the box': 'ต้องมีเข็มอยู่ในกรอบ',
-    'Drag a box on the video around the drop AND the needle above it. Keep a piece of needle at least as long as the needle is wide (2–3 times is better), and some white on both sides and below.':
-        'ลาก|กรอบ|บน|วิดีโอ|ให้|คลุม|ทั้ง|หยด และ เข็ม|ที่อยู่|ด้านบน ให้|ติด|เข็มยาว|อย่าง|น้อย|เท่า|ความ|กว้าง|ของ|เข็ม (2–3 เท่า|จะ|ดีกว่า) และ|เหลือ|พื้น|ขาว|ด้าน|ข้าง|ทั้งสอง|กับ|ด้านล่าง',
+    'To draw it yourself: drag a box around the drop AND the needle above it. Keep a piece of needle at least as long as the needle is wide (2–3 times is better), and some white on both sides and below.':
+        'ถ้า|จะ|วาด|เอง: ลาก|กรอบ|ให้|คลุม|ทั้ง|หยด และ เข็ม|ที่อยู่|ด้านบน ให้|ติด|เข็มยาว|อย่าง|น้อย|เท่า|ความ|กว้าง|ของ|เข็ม (2–3 เท่า|จะ|ดีกว่า) และ|เหลือ|พื้น|ขาว|ด้าน|ข้าง|ทั้งสอง|กับ|ด้านล่าง',
     'Why: the needle width gives the scale (px → mm), and the drop starts where the needle ends. Without the needle γ is wrong.':
         'เพราะ: ความ|กว้าง|เข็ม|ใช้|เป็น|สเกล (px → mm) และ|หยด|เริ่ม|ตรง|ที่|เข็ม|สิ้นสุด ถ้า|ไม่|ติด|เข็ม ค่า γ จะ|ผิด',
+    'The video shows all its frames in one picture, so the largest drop is in it, and a box is drawn for you. Check it, then press Crop.':
+        'ภาพ|วิดีโอ|ตอน|นี้|รวม|ทุก|เฟรม|ไว้|ใน|ภาพ|เดียว จึง|เห็น|หยด|ใหญ่|ที่สุด และ|วาด|กรอบ|ให้|แล้ว ตรวจ|กรอบ|แล้ว|กด|ครอป',
+    'All frames in one picture': 'รวมทุกเฟรมในภาพเดียว',
+    'Open the video first; the picture is ready a few seconds later': 'เปิด|วิดีโอ|ก่อน ภาพ|รวม|จะ|พร้อม|ใน|ไม่กี่|วินาที',
     'Turn to vertical': 'หมุนให้ตั้งตรง',
     'Select the drop': 'เลือกหยด',
     'Auto rotate': 'หมุนอัตโนมัติ',
@@ -114,8 +118,15 @@ TH = {
     'Fit Young–Laplace profile': 'ฟิตรูปทรง Young–Laplace',
     'Two-diameter (DE, DS)': 'สอง|เส้นผ่านศูนย์กลาง (DE, DS)',
     'Two-diameter': 'สองเส้นผ่านศูนย์กลาง',
-    'Every frame: γ over time': 'ทุกเฟรม: γ ตามเวลา',
-    'dynamic γ': 'γ ที่เปลี่ยนตามเวลา',
+    'Every drop of the video': 'วัดทุกหยดในวิดีโอ',
+    'mean ± s.d., γ over time': 'ค่าเฉลี่ย ± s.d., γ ตามเวลา',
+    'Every drop': 'ทุกหยด',
+    'every drop': 'ทุกหยด',
+    'Also the rest of each drop': 'วัดช่วงอื่นของหยดด้วย',
+    'Fits all frames (slow): shows how γ changes while a drop grows. The result stays the same.':
+        'ฟิต|ทุก|เฟรม (ช้า): เห็น|ว่า γ เปลี่ยน|อย่างไร|ตอน|หยด|กำลัง|โต ผล|ที่|รายงาน|เหมือน|เดิม',
+    'No drop was measured: crop the drop with a piece of needle above it': 'วัด|หยด|ไม่|ได้: ครอป|หยด|ให้|ติด|เข็ม|ด้านบน|ด้วย',
+    'Stopped before the end: only the drops measured so far.': 'หยุด|ก่อน|จบ: มี|เฉพาะ|หยด|ที่|วัด|แล้ว',
     'every n-th frame': 'ทุก ๆ กี่เฟรม',
     'Every frame': 'ทุกเฟรม',
     'every frame': 'ทุกเฟรม',
@@ -178,6 +189,10 @@ TH = {
     'min / max': 'ต่ำสุด / สูงสุด',
     's.d. of the drops': 's.d. ระหว่างหยด',
     'drops': 'จำนวนหยด',
+    'drops (nd)': 'จำนวนหยด (nd)',
+    'frames (n)': 'จำนวนเฟรม (n)',
+    'mean of the frames': 'ค่าเฉลี่ยรายเฟรม',
+    'small drops left out': 'หยดเล็กที่ไม่นับ',
     'lowest / highest drop': 'หยดต่ำสุด / สูงสุด',
     'frames fitted': 'เฟรมที่ฟิตได้',
     'one drop only': 'มีหยดเดียว',
@@ -256,8 +271,8 @@ TH = {
     'Save CSV': 'บันทึก CSV',
     'Clear': 'ล้าง',
     'Over time': 'ค่าตามเวลา',
-    'Every frame (contact angle or surface tension), a sliding angle, or a batch puts its values against time here.':
-        'กราฟ|ตามเวลา|จะ|ขึ้น|ที่นี่ เมื่อ|วัด|ทุก|เฟรม (มุม|สัมผัส|หรือ|แรง|ตึง|ผิว) หา|มุม|ไถล หรือ|ทำ Batch',
+    'Every frame (contact angle), every drop (surface tension), a sliding angle, or a batch puts its values against time here.':
+        'ผล|ของ|ทุก|เฟรม (มุม|สัมผัส) ทุก|หยด (แรง|ตึง|ผิว) มุม|ไถล หรือ Batch จะ|แสดง|เทียบ|กับ|เวลา|ที่นี่',
     'How it works': 'หลักการ',
     'Read more': 'อ่านเพิ่ม',
     'hide': 'ซ่อน',
@@ -385,8 +400,8 @@ TH = {
         'ฟิต|ขอบ|ทั้งหมด|ของ|หยด|แขวน|กับ|สมการ Young–Laplace ได้ γ และ Bond number สเกล|มาจาก|เข็ม|ใน|ภาพ|เดียวกัน แนะนำ|ให้|ใช้|วิธี|นี้',
     'γ from two widths: the widest (DE) and the one DE above the bottom (DS), with the Bashforth–Adams table fit. A quick check; needs a scale.':
         'หา γ จาก|ความ|กว้าง|สอง|ค่า: จุด|กว้าง|สุด (DE) และ|ที่|ระยะ DE เหนือ|ก้น|หยด (DS) โดย|ใช้|ค่า|จาก|ตาราง Bashforth–Adams ใช้|ตรวจสอบ|เร็ว ๆ และ|ต้อง|มี|สเกล',
-    'The Young–Laplace fit on every frame: γ against time. The result is the mean of the drops, each measured while it is large (80–95 % of its life); small or falling drops are not in it.':
-        'ฟิต Young–Laplace ทุก|เฟรม: γ ตามเวลา ผล|ที่|แสดง|คือ|ค่าเฉลี่ย|ราย|หยด วัด|แต่ละ|หยด|ตอนที่|หยด|ใหญ่ (80–95 % ของ|อายุ|หยด) ไม่|นับ|ช่วง|หยด|เล็ก|และ|ตอน|หยด|กำลัง|หลุด',
+    'Finds where each drop starts and falls from the position of its lowest point, and fits only the frames at 75–95 % of its life, when it is large and still at rest. The result is the mean of the drops ± s.d. (nd = drops, n = frames).':
+        'หา|จุด|เริ่ม|และ|จุด|หลุด|ของ|แต่ละ|หยด|จาก|ตำแหน่ง|ปลาย|หยด แล้ว|ฟิต|เฉพาะ|เฟรม|ที่ 75–95 % ของ|อายุ|หยด ซึ่ง|หยด|ใหญ่|และ|ยัง|นิ่ง ผล|คือ|ค่าเฉลี่ย|ราย|หยด ± s.d. (nd = จำนวน|หยด, n = จำนวน|เฟรม)',
     'Uses the crop of step 3.': 'ใช้กรอบครอปของขั้นที่ 3',
     'Every drop in many videos at one drop age; γ against ln c gives the CMC and the surface excess.':
         'วัด|ทุก|หยด|ใน|หลาย|วิดีโอ|ที่|อายุ|หยด|เดียวกัน กราฟ γ กับ ln c ให้|ค่า CMC และ surface excess',
@@ -464,8 +479,8 @@ TH = {
         'หา|ขอบ|หยด|ทั้งสอง|ข้าง ละเอียด|กว่า|หนึ่ง|พิกเซล',
     'Young–Laplace fit: the equation is solved for apex radius R₀ and shape factor β and fitted to all edge points (least squares) → γ. Two-diameter: D_E and D_S are read and 1/H = a·S^b.':
         'ฟิต Young–Laplace: แก้|สมการ|หา|รัศมี|ที่|ยอด R₀ และ|ตัวแปร|รูปทรง β แล้ว|ฟิต|กับ|จุด|ขอบ|ทั้งหมด (least squares) → γ แบบ|สอง|เส้นผ่านศูนย์กลาง: อ่าน D_E และ D_S แล้ว 1/H = a·S^b',
-    'Every frame: γ against time; the result is the mean of the drops, each at 80–95 % of its life. Batch: many videos → γ against ln c → CMC.':
-        'ทุก|เฟรม: γ ตามเวลา ผล|คือ|ค่าเฉลี่ย|ราย|หยด ที่ 80–95 % ของ|อายุ|แต่ละ|หยด Batch: หลาย|วิดีโอ → γ กับ ln c → CMC',
+    'Every drop: its start and its fall are found from its lowest point; γ is the mean of the drops ± s.d., each at 75–95 % of its life. Batch: many videos → γ against ln c → CMC.':
+        'ทุก|หยด: หา|จุด|เริ่ม|และ|จุด|หลุด|จาก|ปลาย|หยด γ คือ|ค่าเฉลี่ย|ราย|หยด ± s.d. วัด|ที่ 75–95 % ของ|อายุ|แต่ละ|หยด Batch: หลาย|วิดีโอ → γ กับ ln c → CMC',
     'surface tension (mN/m)': 'แรงตึงผิว (mN/m)',
     'density of the liquid minus that of the air (kg/m³)': 'ความหนาแน่น|ของเหลว|ลบ|ของ|อากาศ (kg/m³)',
     '9.81 m/s²': '9.81 m/s²',
@@ -482,8 +497,8 @@ TH = {
         'ใส่ OD ของ|เข็ม|และ Δρ ให้|ถูก: γ แปรผันตรง|กับ Δρ และ|กับ|กำลัง|สอง|ของ|สเกล',
     'Keep the needle vertical and the background evenly bright.':
         'ให้|เข็ม|ตั้งตรง|และ|พื้น|หลัง|สว่าง|สม่ำเสมอ',
-    'Surfactants lower γ with time as they reach the surface: use Every frame to see it.':
-        'สาร|ลด|แรง|ตึง|ผิว|ทำให้ γ ลดลง|ตามเวลา|ที่|มัน|เคลื่อน|มาถึง|ผิว: ดู|ได้|จาก "ทุก|เฟรม"',
+    'Surfactants lower γ with time as they reach the surface: use Every drop with “Also the rest of each drop” to see it.':
+        'สาร|ลด|แรง|ตึง|ผิว|ทำให้ γ ลดลง|ตาม|เวลา|เมื่อ|มา|ถึง|ผิว: ใช้ "ทุก|หยด" และ|เปิด "วัด|ช่วง|อื่น|ของ|หยด|ด้วย" เพื่อ|ดู',
     'A drop sits on a stage that tilts slowly. The sliding angle SA is the tilt at which the drop starts to move. Low SA: the drop rolls off easily (a slippery or self-cleaning surface).':
         'หยด|วาง|บน|แท่น|ที่|ค่อย ๆ เอียง มุม|ไถล SA คือ|มุม|เอียง|ที่|หยด|เริ่ม|เคลื่อน SA ต่ำ: หยด|ไถล|ออก|ง่าย (ผิว|ลื่น|หรือ|ทำความสะอาด|ตัวเอง)',
     'Furmidge: gravity along the stage against the pinning force':
@@ -537,13 +552,19 @@ PATTERNS = [(re.compile(a), b) for a, b in [
     (r"working … (.+)", 'กำลังทำงาน … {1}'),
     (r"(\d+) of (\d+) frames fitted", 'ฟิตได้ {1} จาก {2} เฟรม'),
     (r"every frame: (\d+) of (\d+) frames, s\.d\. (.+)", 'ทุกเฟรม: {1} จาก {2} เฟรม, s.d. {3}'),
-    (r"mean of (\d+) drops?, s\.d\. (.+?), each at 80–95 % of its life", 'เฉลี่ย|จาก {1} หยด, s.d. {2} วัด|ที่ 80–95 % ของ|อายุ|แต่ละ|หยด'),
-    (r"one drop, each at 80–95 % of its life", 'หยดเดียว วัดที่ 80–95 % ของอายุหยด'),
+    (r"mean of (\d+) drops?, s\.d\. (.+?), each at 75–95 % of its life", 'เฉลี่ย|จาก {1} หยด, s.d. {2} วัด|ที่ 75–95 % ของ|อายุ|แต่ละ|หยด'),
+    (r"one drop, each at 75–95 % of its life", 'หยดเดียว วัดที่ 75–95 % ของอายุหยด'),
+    (r"Only (\d+) frames? of each drop can be used: feed slower \(10 s per drop or more\) or record more frames per second\.",
+     'ใช้|ได้|แค่ {1} เฟรม|ต่อ|หยด: ควร|หยด|ช้า|ลง (หยด|ละ 10 s ขึ้น|ไป) หรือ|บันทึก|เฟรม|ต่อ|วินาที|ให้|มาก|ขึ้น'),
+    (r"Far from the other drops, but still in the mean: (.+)\. Look at it in the video\.",
+     'ต่าง|จาก|หยด|อื่น|มาก แต่|ยัง|อยู่|ใน|ค่าเฉลี่ย: {1} ควร|เปิด|ดู|ใน|วิดีโอ'),
+    (r"drop (\d+) \((.+?)\)", 'หยด|ที่ {1} ({2})'),
+    (r"(\d+) drops could not be fitted and are not in the mean\.", 'ฟิต|ไม่|ได้ {1} หยด ไม่|อยู่|ใน|ค่าเฉลี่ย'),
     (r"left (\S+)    right (\S+)", 'ซ้าย {1}    ขวา {2}'),
     (r"θ over time: working … (.+)", 'θ ตามเวลา: กำลังทำงาน … {1}'),
     (r"θ over time: working …", 'θ ตามเวลา: กำลังทำงาน …'),
     (r"θ over time: (\d+) of (\d+) frames", 'θ ตามเวลา: {1} จาก {2} เฟรม'),
-    (r"surface tension of every frame", 'แรงตึงผิวทุกเฟรม'),
+    (r"every drop", 'ทุกหยด'),
     (r"contact angle of every frame", 'มุมสัมผัสทุกเฟรม'),
     (r"tilt of every frame", 'มุมเอียงทุกเฟรม'),
     (r"no needle at the top of the box: crop again, with the needle in the box", 'ไม่|มี|เข็ม|ที่|ด้านบน|ของ|กรอบ: ครอป|ใหม่|ให้|ติด|เข็ม'),
