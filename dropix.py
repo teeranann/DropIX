@@ -17,6 +17,8 @@ import customtkinter as ctk
 import dropix_pd as cpd
 import dropix_ca as cca
 import dropix_theme as th
+import dropix_lang as lang
+from dropix_guide import load_setting, save_setting
 from dropix_steps import MethodButton, StepRail
 
 th.apply_look("Daylight")              # colours and font (the Likit look), before anything is built
@@ -29,7 +31,7 @@ try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BUU.Chemistr
 except Exception: pass
 
 # --- Theme ---
-APP_VERSION = "1.1.3"
+APP_VERSION = "1.1.5"
 APP_TITLE = "DropIX — drop shape analysis software V." + APP_VERSION + " (contact angle · sliding angle · surface tension) (Copyright © 2026)"
 CANVAS_W = 900
 CANVAS_H = int(CANVAS_W * 3 / 4)
@@ -142,6 +144,7 @@ class DropIXApp:
         self.drawn_fit_points = None
         
         self.scale_factor = None
+        self._scale_od = None              # the needle OD the scale was made with; None: set by hand
         self.real_mm = 1.0
         self.img_scale_right = 1.0
         self.offset_x=0; self.offset_y=0
@@ -170,7 +173,9 @@ class DropIXApp:
         """Full-screen window, four panels: the numbered steps of the method (left), the original video (middle, top),
         the picture being analysed (middle, bottom), the results (right). A whole-video analysis (sliding angle, every
         frame, compare fits, pendant batch) takes the whole middle — no pop-up windows."""
-        th.setup(self.root)
+        th.setup(self.root, load_setting("zoom"))
+        lang.install()
+        lang.set_lang(load_setting("lang", "EN"), self.root)
         R = self.root
         R.grid_columnconfigure(1, weight=0)
         R.grid_columnconfigure(2, weight=1)
@@ -185,6 +190,20 @@ class DropIXApp:
                  fg=th.BAR_SOFT, font=(th._FAMILY[0], th.PT(th.SZ["small"]))).pack(side=tk.LEFT, pady=(4, 0))
         th.LButton(bar, "ⓘ  About", self.show_about, "outline",
                    height=28).pack(side=tk.RIGHT, padx=(0, 14), pady=6)
+        self.seg_lang = ctk.CTkSegmentedButton(bar, values=["TH", "EN"], command=self.set_language, height=28,
+                                               corner_radius=14, font=th.F(S["small"], "bold"), fg_color=th.PARCHMENT,
+                                               bg_color=th.BAR, selected_color=th.BLUE, selected_hover_color=th.BLUE,
+                                               unselected_color=th.PARCHMENT, unselected_hover_color=th.LINE,
+                                               text_color=th.INK)
+        self.seg_lang.pack(side=tk.RIGHT, padx=(0, 10), pady=6)
+        self.seg_lang.set(lang.LANG[0])
+        self._lang_colors()
+        # size of the contents: from the screen at first, then as chosen here
+        th.LButton(bar, "A+", lambda: self.change_zoom(+1), "outline", height=28, width=38).pack(side=tk.RIGHT, padx=(0, 14), pady=6)
+        self.lbl_zoom = th.LLabel(bar, text="", font=th.F(S["small"]), text_color=th.INK_SOFT, fg_color=th.BAR, width=44)
+        self.lbl_zoom.pack(side=tk.RIGHT, padx=2)
+        th.LButton(bar, "A−", lambda: self.change_zoom(-1), "outline", height=28, width=38).pack(side=tk.RIGHT, pady=6)
+        self.lbl_zoom.configure(text="%d %%" % round(100 * th.ZOOM[0]))
 
         # === left: choose the method first (top), then its numbered steps ===
         self.rail_box = tk.Frame(R, bg=th.CREAM, width=th.PX(370))
@@ -223,9 +242,9 @@ class DropIXApp:
         th.tile(vh, "▶", th.INK, 22).pack(side=tk.LEFT)
         th.label(vh, "  Original video", S["title"], "bold").pack(side=tk.LEFT)
         self.lbl_file = th.LLabel(vh, text="  no video yet", font=th.F(S["small"]), text_color=th.INK_SOFT, anchor="w")
-        self.lbl_file.pack(side=tk.LEFT, padx=6)
         self.lbl_scale_left = th.LLabel(vh, text="", font=th.F(S["small"], "bold"), text_color=th.INK_SOFT)
-        self.lbl_scale_left.pack(side=tk.RIGHT)
+        self.lbl_scale_left.pack(side=tk.RIGHT)              # first: a long file name must not cut the scale
+        self.lbl_file.pack(side=tk.LEFT, padx=6)
         # player under the picture (packed first so it stays visible)
         pl = tk.Frame(vc, bg=th.WHITE); pl.pack(side=tk.BOTTOM, fill=tk.X, padx=14, pady=(4, 10))
         th.LButton(pl, "‹", lambda: self.step_frame(-1), "quiet", width=36).pack(side=tk.LEFT)
@@ -352,8 +371,8 @@ class DropIXApp:
             self._note(adj, "Set in the Contact angle steps; they apply to every method.")
         return s
 
-    def _frame_step(self, rail, hint):
-        s = rail.add("frame", "Pick the frame", hint)
+    def _frame_step(self, rail, hint, optional=False):
+        s = rail.add("frame", "Pick the frame", hint, optional=optional)
         self._note(s.body, "Slider under the video.")
         r = tk.Frame(s.body, bg=th.WHITE); r.pack(fill=tk.X)
         th.LButton(r, "‹ previous", lambda: self.step_frame(-1), "quiet", height=30).pack(side=tk.LEFT, expand=True, fill=tk.X)
@@ -423,9 +442,16 @@ class DropIXApp:
 
     def _build_rail_st(self, rail):
         self._video_step(rail, "a drop hanging from the needle")
-        self._frame_step(rail, "late in the drop's life (70–95 %)")
-        s = rail.add("crop", "Crop the drop", "needle at the top of the box")
-        self._note(s.body, "Drag a box on the video, then:")
+        s = self._frame_step(rail, "chosen for you: the largest drop", optional=True)
+        self._note(s.body, "One picture is measured, and the shape gives γ best when the drop is large, just before it "
+                           "falls. DropIX looks for that frame when the video opens. Change it only if you want "
+                           "another drop. Every frame and Batch do not use it.")
+        s = rail.add("crop", "Crop the drop with the needle", "keep the needle in the box")
+        self._note(s.body, "Drag a box on the video around the drop AND the needle above it. Keep a piece of needle at "
+                           "least as long as the needle is wide (2–3 times is better), and some white on both sides "
+                           "and below.")
+        self._note(s.body, "Why: the needle width gives the scale (px → mm), and the drop starts where the needle "
+                           "ends. Without the needle γ is wrong.")
         self._step_btn(s.body, "✂  Crop", self.do_crop)
         rot = self._fold(s.body, "Turn to vertical", th.WHITE)
         self.btn_select_drop_rot = self._step_btn(rot, "Select the drop", self.start_rotate_roi)
@@ -434,7 +460,8 @@ class DropIXApp:
         self.lbl_rot = th.LLabel(rot, text="Rotation angle: 0.0°", font=th.F(th.SZ["small"]), text_color=th.BLUE_INK, anchor="w")
         self.lbl_rot.pack(fill=tk.X)
         s = rail.add("setup", "Needle and liquid", "needle OD, Δρ")
-        self.ent_needle_od = self._entry(s.body, "Needle OD (mm)", "1.239")
+        self.ent_needle_od = self._entry(s.body, "Needle OD (mm)", f"{cpd.NEEDLE_OD_MM:g}")
+        self._note(s.body, "OD = outer diameter of the needle. Measure it: 1 % off here is 2 % off in γ.")
         self.ent_drho = self._entry(s.body, "Δρ (kg/m³)", "997.0")
         self._step_btn(s.body, "Scale from the needle width", self.auto_scale_needle)
         hand = self._fold(s.body, "Scale by hand", th.WHITE)
@@ -520,12 +547,58 @@ class DropIXApp:
             for key in rail.order[1:]:
                 rail.reset(key)
             rail.done("video", name)
+        self._auto_for = self._auto_k = None            # also when the same file is opened again
+        self._auto_frame()
+
+    def _auto_frame(self):
+        """Surface tension: look for the frame to measure in the background, once for each opened video."""
+        if self.method != "ST" or not self.video_path or getattr(self, "_auto_for", None) == self.video_path:
+            return
+        self._auto_for = path = self.video_path
+        self._auto_q = q = queue.Queue()
+        rail = self.rails["ST"]
+        if self.sl_frame.get() > 0:                     # a frame was chosen by hand already
+            return
+        rail.status("frame", "looking for the largest drop …")
+        try:
+            od = float(self.ent_needle_od.get())
+        except ValueError:
+            od = cpd.NEEDLE_OD_MM
+
+        def work():
+            try:
+                q.put(cpd.best_frame(path, od, stop=lambda: self._auto_q is not q))
+            except Exception:
+                q.put(None)
+
+        def poll():
+            if self._auto_q is not q:                   # another video was opened
+                return
+            try:
+                k = q.get_nowait()
+            except queue.Empty:
+                self.root.after(150, poll)
+                return
+            if self.sl_frame.get() > 0 or self.is_playing or rail.steps["crop"].state == "done":
+                return                                  # the user was faster: keep what they chose
+            if k is None:
+                rail.status("frame", "not found by itself: move the slider under the video to a large drop")
+                return
+            self.sl_frame.set(k)
+            self.set_frame(k)
+            rail.done("frame", f"{self._frame_text()} · chosen for you", go_next=False)
+            self._auto_k = k
+        threading.Thread(target=work, daemon=True).start()
+        self.root.after(150, poll)
 
     def _steps_frame_moved(self):
         for k in ("CA", "ST"):
             rail = self.rails[k]
             if rail.steps["frame"].state != "done":
                 rail.status("frame", self._frame_text())
+            elif k == "ST" and getattr(self, "_auto_k", None) is not None:      # moved away from the chosen frame
+                self._auto_k = None
+                rail.done("frame", self._frame_text(), go_next=False)
 
     def _steps_measured(self, kind):
         rail = self.rails.get(kind)
@@ -557,6 +630,7 @@ class DropIXApp:
             self.open_sa_window()
         else:
             self._show_view("picture")
+        self._auto_frame()
 
     def _show_view(self, name):
         """The two pictures, or one whole-video panel across the middle."""
@@ -675,7 +749,10 @@ class DropIXApp:
                          "" if not np.isfinite(r.get("rms_px", np.nan)) else round(r["rms_px"], 2),
                          r.get("note", "")))
         mk = ".-" if xkey == "t" else "o"          # a batch: points of many drops, not one line through them
-        self.results.show_series("ST", title, xlabel, x, [("γ", [g(r) for r in ok], th.MODES["ST"]["tile"], mk)],
+        curves = [("γ", [g(r) for r in ok], th.MODES["ST"]["tile"], mk)]
+        if any(r.get("used") for r in ok):          # every frame: which part of each drop the result comes from
+            curves.append(("in the result", [g(r) if r.get("used") else np.nan for r in ok], th.MODES["ST"]["ink"], "."))
+        self.results.show_series("ST", title, xlabel, x, curves,
                                  ["frame" if xkey == "t" else "drop", "t (s)" if xkey == "t" else "age (s)", "γ (mN/m)",
                                   "Bo", "rms px", "note"], rows, ylabel="γ / mN m⁻¹")
 
@@ -692,6 +769,7 @@ class DropIXApp:
             od = float(self.ent_needle_od.get())
         except ValueError:
             messagebox.showerror("DropIX", "Every n-th frame and the needle OD must be numbers"); return
+        self._needle_scale_follows_od(od)
         drho, scale = self.get_drho(), self.scale_factor or None
         crop, rot, path = self.last_crop_box, self.total_rotation, self.video_path
         self._st_stop = False
@@ -712,11 +790,12 @@ class DropIXApp:
                     if abs(rot) > 1e-9:
                         h, w = g.shape[:2]
                         g = cv2.warpAffine(g, cv2.getRotationMatrix2D((w / 2, h / 2), rot, 1), (w, h), borderMode=cv2.BORDER_REPLICATE)
-                    rec = dict(frame=i, t=i / fps, ok=False, gamma=float("nan"), Bo=float("nan"), rms_px=float("nan"), note="")
+                    rec = dict(frame=i, t=i / fps, ok=False, gamma=float("nan"), Bo=float("nan"), rms_px=float("nan"),
+                               DE_mm=float("nan"), note="")
                     try:
                         res, _prof = cpd.analyse_image(g, od, drho, px_per_mm=scale)
                         rec.update(ok=bool(res["rms_px"] < 1.5), gamma=float(res["gamma_fit"]), Bo=float(res["Bo"]),
-                                   rms_px=float(res["rms_px"]), note="" if res["rms_px"] < 1.5 else "poor fit")
+                                   rms_px=float(res["rms_px"]), DE_mm=float(res["DE_mm"]), note="" if res["rms_px"] < 1.5 else "poor fit")
                     except Exception as e:
                         rec["note"] = str(e)[:60]
                     recs.append(rec)
@@ -742,15 +821,22 @@ class DropIXApp:
                     self.lbl_st_every.configure(text="%d of %d frames fitted" % (len(ok), len(recs)))
                     if ok:
                         name = os.path.basename(self.video_path)
+                        drops = cpd.drops_from_frames(recs)
+                        for i, d in enumerate(drops):
+                            for j in d["used"]:
+                                recs[j].update(used=True, note="drop %d: in the result" % (i + 1))
                         self.series_st(recs, f"surface tension of every frame · {name}")
-                        gm = np.array([r["gamma"] for r in ok])
-                        self._report("ST", f"{gm.mean():.2f} mN/m", f"every frame: {len(ok)} of {len(recs)} frames, s.d. "
-                                     f"{gm.std():.2f} mN/m",
-                                     [("first", f"{gm[0]:.2f} mN/m"), ("last", f"{gm[-1]:.2f} mN/m"),
-                                      ("min / max", f"{gm.min():.2f} / {gm.max():.2f}"), ("frames", f"{len(ok)} / {len(recs)}")],
-                                     value=f"{gm.mean():.2f} mN/m (mean of {len(ok)} frames)", how="every frame",
+                        gm = np.array([d["gamma"] for d in drops])
+                        nd = "%d drop%s" % (len(gm), "" if len(gm) == 1 else "s")
+                        sd = f"{gm.std(ddof=1):.2f}" if len(gm) > 1 else ""
+                        self._report("ST", f"{gm.mean():.2f} mN/m", (f"mean of {nd}, s.d. {sd} mN/m" if sd else "one drop")
+                                     + ", each at 80–95 % of its life",
+                                     [("s.d. of the drops", f"± {sd} mN/m" if sd else "one drop only"), ("drops", str(len(gm))),
+                                      ("lowest / highest drop", f"{gm.min():.2f} / {gm.max():.2f}"),
+                                      ("frames fitted", f"{len(ok)} / {len(recs)}")],
+                                     value=f"{gm.mean():.2f}{' ± ' + sd if sd else ''} mN/m (n = {len(gm)})", how="every frame",
                                      note=cpd.METHOD_INFO["Every frame"])
-                        self.rails["ST"].done("every", f"{len(ok)} frames", go_next=False)
+                        self.rails["ST"].done("every", f"{gm.mean():.2f} mN/m · {nd}", go_next=False)
                     return
         except queue.Empty:
             pass
@@ -1124,7 +1210,12 @@ class DropIXApp:
         self.rotated_img = self.cropped_img.copy()
         self.clear_all()
         if hasattr(self, "rails"):
-            self.rails["ST"].done("crop", f"{x2 - x1} × {y2 - y1} px", go_next=self.method == "ST")
+            wrong = cpd.needle_in_crop(self._gray_work_image()) if self.method == "ST" else ""
+            if wrong:
+                self.rails["ST"].reset("crop", f"⚠ {wrong}: crop again, with the needle in the box")
+                self.rails["ST"].point_next()
+            else:
+                self.rails["ST"].done("crop", f"{x2 - x1} × {y2 - y1} px", go_next=self.method == "ST")
 
     def clear_all(self):
         self.mode = "NONE"
@@ -1275,7 +1366,7 @@ class DropIXApp:
         if self.mode=="CALIB_MANUAL" and len(self.calib_points)==2:
              p1,p2 = self.calib_points
              dist = math.hypot(p1.x-p2.x, p1.y-p2.y) / self.img_scale_right
-             self.scale_factor = dist/self.real_mm
+             self.scale_factor = dist/self.real_mm; self._scale_od = None
              self.cv_res.delete("ui"); self.calib_points=[]
              self.cv_res.delete("ui_scale_final")
              self.cv_res.create_line(p1.x, p1.y, p2.x, p2.y, fill="red", width=2, tags="ui_scale_final")
@@ -1301,7 +1392,7 @@ class DropIXApp:
         bx, by, bw, bh = cv2.boundingRect(c)
         try: self.real_mm = float(self.ent_real.get())
         except: return
-        self.scale_factor = bw / self.real_mm
+        self.scale_factor = bw / self.real_mm; self._scale_od = None
         
         cy = by + bh//2
         lx = (bx+rx1)*sc + ox; ly = (cy+ry1)*sc + oy
@@ -2040,13 +2131,37 @@ class DropIXApp:
             w._open_video()
         self._show_view("sa")
 
+    def _lang_colors(self):
+        """White letters on the chosen side only (the widget has one text colour for both)."""
+        for k, b in self.seg_lang._buttons_dict.items():
+            b.configure(text_color=th.WHITE if k == self.seg_lang.get() else th.INK_SOFT)
+
+    def change_zoom(self, step):
+        """A− / A+: one size down or up, at once and for the next start."""
+        k = min(max(th.ZOOMS.index(th.ZOOM[0]) + step, 0), len(th.ZOOMS) - 1)
+        if th.ZOOMS[k] == th.ZOOM[0]:
+            return
+        th.set_zoom(self.root, th.ZOOMS[k])
+        th.style_fonts(self.root, lang.LANG[0] == "TH")
+        lang.rescale(self.root)
+        self.rail_box.configure(width=th.PX(370))
+        self._fit_middle()
+        self.lbl_zoom.configure(text="%d %%" % round(100 * th.ZOOM[0]))
+        save_setting("zoom", th.ZOOM[0])
+
+    def set_language(self, code):
+        """TH / EN beside About: the texts of the whole window change at once, the work goes on as it was."""
+        lang.set_lang(code, self.root)
+        save_setting("lang", lang.LANG[0])
+        self._lang_colors()
+
     def show_about(self):
         """About DropIX: the name (Drop Image eXplorer), version, what it measures, history, author and licence."""
         old = getattr(self, "_about", None)
         if old is not None and old.winfo_exists():
             old.lift(); old.focus_force(); return
         w = self._about = tk.Toplevel(self.root, bg=th.WHITE)
-        w.title("About DropIX"); w.resizable(False, False); w.transient(self.root)
+        w.title(lang.tr("About DropIX")); w.resizable(False, False); w.transient(self.root)
         fam = th._FAMILY[0]
         box = tk.Frame(w, bg=th.WHITE); box.pack(padx=th.PX(28), pady=(th.PX(22), th.PX(16)))
         tk.Label(box, text="DropIX", bg=th.WHITE, fg=th.BRAND, font=(fam, th.PT(26), "bold")).pack(anchor="w")
@@ -2432,6 +2547,13 @@ class DropIXApp:
 
     # --- EXPORT ---
     # --- DropIX: needle scale, Young–Laplace fit, batch, CSV ---
+    def _needle_scale_follows_od(self, od):
+        """A scale taken from the needle belongs to the OD it was made with: with another OD now, measure it again
+        (it used to stay, so correcting a wrong OD changed nothing). A scale set by hand stays."""
+        if self.scale_factor and self._scale_od and abs(self._scale_od - od) > 1e-9:
+            self.scale_factor *= self._scale_od / od
+            self._scale_od = od
+
     def get_drho(self):
         try: return float(self.ent_drho.get())
         except: return DELTA_RHO
@@ -2460,7 +2582,7 @@ class DropIXApp:
             ns = cpd.needle_scale(gray, od)
         except Exception as e:
             messagebox.showerror("DropIX", f"Needle not found: {e}\nCrop so that the needle enters from the top on a bright background."); return
-        self.scale_factor = ns["px_per_mm"]; self.real_mm = od
+        self.scale_factor = ns["px_per_mm"]; self.real_mm = od; self._scale_od = od
         self.cv_res.delete("ui_scale_box"); self.cv_res.delete("ui_scale_final"); self.cv_res.delete("ui")
         ya, yb = ns["rows"]; ym = (ya + yb) / 2
         x1, y1 = self._to_canvas(ns["xl"] - 2, ym); x2, y2 = self._to_canvas(ns["xr"] + 2, ym)
@@ -2472,15 +2594,16 @@ class DropIXApp:
         gray = self._gray_work_image()
         if gray is None: messagebox.showerror("DropIX", "Load a video and crop the drop first."); return
         try: od = float(self.ent_needle_od.get())
-        except: od = 1.239
+        except ValueError: messagebox.showerror("DropIX", "Needle OD must be a number (mm)"); return
         drho = self.get_drho()
+        self._needle_scale_follows_od(od)
         try:
             res, prof = cpd.analyse_image(gray, od, drho, px_per_mm=self.scale_factor if self.scale_factor else None)
         except Exception as e:
             messagebox.showerror("DropIX", f"Fit failed: {e}"); return
         self.pd_result, self.pd_prof = res, prof
         self.last_mode_calc = "ST"
-        if not self.scale_factor: self.scale_factor = res["px_per_mm"]
+        if not self.scale_factor: self.scale_factor = res["px_per_mm"]; self._scale_od = od
         self.cv_res.delete("ov_st"); self.cv_res.delete("ui_ov_scale")
         ov = cpd.overlay_points(prof, res, step=2)
         n = len(ov["edges"]) // 2
@@ -2525,7 +2648,8 @@ class DropIXApp:
         gray = self._gray_work_image()
         if gray is None: return False
         try: od = float(self.ent_needle_od.get())
-        except: od = 1.239
+        except ValueError: messagebox.showerror("DropIX", "Needle OD must be a number (mm)"); return True
+        self._needle_scale_follows_od(od)
         try:
             prof = cpd.profile(gray, od, px_per_mm=self.scale_factor)
         except Exception:
@@ -2583,6 +2707,10 @@ class DropIXApp:
             w = self.batch_window = BatchWindow(self.view_box, app=self, theme=th.PANEL_THEME)
             self.views["batch"] = w
             self.view_titles["batch"] = "Batch pendant drop → isotherm / CMC"
+        od = self.ent_needle_od.get().strip()
+        if od != getattr(self, "_batch_od", None):      # the needle of step 4, unless it was changed in the batch only
+            self._batch_od = od
+            w.v_od.set(od)
         self._show_view("batch")
 
     def copy_results(self):

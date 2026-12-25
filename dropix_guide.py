@@ -68,13 +68,13 @@ GUIDE = {
              (r"$\gamma = \frac{\Delta\rho\,g\,R_0^{2}}{\beta}$", "fit of the whole outline gives R₀ and β"),
              (r"$\gamma = \frac{\Delta\rho\,g\,D_E^{2}}{H},\quad S = \frac{D_S}{D_E}$",
               "Two-diameter (selected plane): 1/H from S")],
-        steps=["Pick a frame late in the drop's life (70–95 % of the time to detach): the drop is large and steady.",
-               "Crop the drop with the needle coming in from the top.",
+        steps=["The frame: DropIX takes the largest drop, late in its life (90 % of the time to detach); change it if needed.",
+               "Crop the drop together with a piece of the needle above it (at least as long as it is wide).",
                "Scale: the needle width is measured to a fraction of a pixel and set equal to its outer diameter.",
                "The outline of the drop, to a fraction of a pixel, on both sides.",
                "Young–Laplace fit: the equation is solved for apex radius R₀ and shape factor β and fitted to all "
                "edge points (least squares) → γ. Two-diameter: D_E and D_S are read and 1/H = a·S^b.",
-               "Every frame: γ against time (dynamic surface tension). Batch: many videos → γ against ln c → CMC."],
+               "Every frame: γ against time; the result is the mean of the drops, each at 80–95 % of its life. Batch: many videos → γ against ln c → CMC."],
         symbols=[("γ", "surface tension (mN/m)"),
                  ("Δρ", "density of the liquid minus that of the air (kg/m³)"),
                  ("g", "9.81 m/s²"),
@@ -418,7 +418,7 @@ class GuideCard(ctk.CTkFrame):
         if w > 1:
             w = w / th.EFF[0]                  # CustomTkinter sizes are in logical pixels
             self._layout(w < 600)
-            wrap = max(200, (w - 40) if self._stacked else w - 340)
+            wrap = max(200, (w - 40) if self._stacked else w - 375)
             self.lbl_what.configure(wraplength=wrap)
 
     def _apply_open(self):

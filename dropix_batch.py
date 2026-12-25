@@ -48,7 +48,7 @@ class BatchWindow(tk.Frame):
     def _build(self):
         bg = self.theme.get("bg_st", "#FFF9E6")
         top = tk.Frame(self, bg=bg, padx=10, pady=6); top.pack(fill=tk.X, padx=8, pady=(4, 2))
-        self.v_od = tk.StringVar(value="1.239"); self.v_drho = tk.StringVar(value="997.0"); self.v_frac = tk.StringVar(value="0.80")
+        self.v_od = tk.StringVar(value="0.5"); self.v_drho = tk.StringVar(value="997.0"); self.v_frac = tk.StringVar(value="0.80")
         self.v_max = tk.StringVar(value="8"); self.v_rms = tk.StringVar(value="1.5"); self.v_T = tk.StringVar(value="298.15")
         self.v_crop = tk.BooleanVar(value=False); self.v_n = tk.StringVar(value="2"); self.v_mad = tk.BooleanVar(value=True)
         for lbl, var, w in [("Needle OD (mm)", self.v_od, 6), ("Δρ (kg/m³)", self.v_drho, 6), ("at drop age (0–1)", self.v_frac, 4),
@@ -72,9 +72,11 @@ class BatchWindow(tk.Frame):
         self.view_title.pack(fill=tk.X, padx=10, pady=(6, 2))
         self.view_body = tk.Frame(self.viewbox, bg="#FFFFFF")
         self.view_body.pack(fill=tk.BOTH, expand=True)
-        tk.Label(self.view_body, text="Run the batch, then: Drops of a video · γ vs drop age · Isotherm & CMC. "
+        hint = tk.Label(self.view_body, text="Run the batch, then: Drops of a video · γ vs drop age · Isotherm & CMC. "
                  "They show here.", bg="#FFFFFF", fg="#64748B", anchor="nw", justify="left",
-                 wraplength=th.PX(420)).pack(fill=tk.BOTH, padx=10, pady=10)
+                 wraplength=th.PX(420))
+        hint.pack(fill=tk.BOTH, padx=10, pady=10)
+        self.view_body.bind("<Configure>", lambda e: hint.winfo_exists() and hint.configure(wraplength=max(80, e.width - 24)))
         btns = tk.Frame(mid); btns.pack(fill=tk.X, pady=4)
         ttk.Button(btns, text="➕ Add videos", command=self.add_videos).pack(side=tk.LEFT)
         ttk.Button(btns, text="➖ Remove", command=self.remove_selected).pack(side=tk.LEFT, padx=4)

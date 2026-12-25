@@ -319,9 +319,59 @@ def _entry_focus(e, on):
         pass
 
 
-def setup(root):
-    """Fonts, icon, CustomTkinter appearance, and a ttk style in the same palette for the tables and inner panels."""
+def thai_family():
+    """Noto Sans Thai Looped when it is loaded, else None (Windows then chooses a font for the Thai letters)."""
+    if _THAI_FAM[0] is None:
+        try:
+            _THAI_FAM[0] = "Noto Sans Thai Looped" if "Noto Sans Thai Looped" in tkfont.families() else ""
+        except Exception:
+            return None
+    return _THAI_FAM[0] or None
+
+
+_THAI_FAM = [None]
+ZOOM = [1.0]                                     # size of the contents next to the Windows scale
+ZOOMS = (0.7, 0.75, 0.8, 0.85, 0.9, 1.0, 1.1, 1.2)
+_DPI = [1.0]
+
+
+def auto_zoom(root):
+    """The layout is drawn for 1920 x 1080: a smaller screen (1600 x 900 at the instrument) gets smaller contents.
+    A larger screen stays at 100 %."""
+    try:
+        z = min(root.winfo_screenwidth() / (1920.0 * _DPI[0]), root.winfo_screenheight() / (1080.0 * _DPI[0]))
+    except tk.TclError:
+        return 1.0
+    return min([k for k in ZOOMS if k <= 1.0], key=lambda k: abs(k - max(0.8, min(1.0, z))))
+
+
+def set_zoom(root, zoom=None):
+    """Size of everything (None: from the screen). Call lang.rescale(root) after it when the window is there already."""
     global TK_BODY
+    ZOOM[0] = float(zoom) if zoom in ZOOMS else auto_zoom(root)
+    EFF[0] = _DPI[0] * ZOOM[0]
+    ctk.set_widget_scaling(ZOOM[0])
+    TK_BODY = PT(SZ["body"])
+    root.option_add("*Font", (_FAMILY[0], TK_BODY))
+    for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
+        try:
+            tkfont.nametofont(name).configure(family=_FAMILY[0], size=TK_BODY)
+        except tk.TclError:
+            pass
+
+
+def style_fonts(root, thai=False):
+    """Fonts and row height of the ttk widgets, for the size and language now."""
+    fam = (thai_family() if thai else None) or _FAMILY[0]
+    s = ttk.Style(root)
+    s.configure(".", font=(fam, TK_BODY))
+    s.configure("Treeview", rowheight=PX(26), font=(_FAMILY[0], TK_BODY))
+    s.configure("Treeview.Heading", font=(fam, PT(SZ["small"])))
+
+
+def setup(root, zoom=None):
+    """Fonts, icon, CustomTkinter appearance, and a ttk style in the same palette for the tables and inner panels."""
+    global BW
     emoji_safe(root)
     load_fonts()
     _FAMILY[0] = font_family(root)
@@ -344,21 +394,15 @@ def setup(root):
         dpi = float(ctk.ScalingTracker.get_window_dpi_scaling(root))
     except Exception:
         dpi = 1.0
-    EFF[0] = dpi                       # the Windows scale (150 % here): CustomTkinter already uses it
-    ctk.set_widget_scaling(1.0)
+    _DPI[0] = dpi                      # the Windows scale (150 % here): CustomTkinter already uses it
     try:
         _TKPX[0] = float(root.tk.call("tk", "scaling"))
     except tk.TclError:
         pass
-    TK_BODY = PT(SZ["body"])
+    BW = max(1, 1.45 / dpi)            # thin edges stay one pixel wide, also when the contents are made smaller
+    set_zoom(root, zoom)
     root.configure(bg=CREAM)
     fam = _FAMILY[0]
-    for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
-        try:
-            tkfont.nametofont(name).configure(family=fam, size=TK_BODY)
-        except tk.TclError:
-            pass
-    root.option_add("*Font", (fam, TK_BODY))
     root.bind_all("<FocusIn>", lambda e: _entry_focus(e, True), "+")
     root.bind_all("<FocusOut>", lambda e: _entry_focus(e, False), "+")
     s = ttk.Style(root)
@@ -439,6 +483,8 @@ class LButton(ctk.CTkButton):
     def __init__(self, master, text="", command=None, kind="outline", height=26, width=0, font=None, color=None,
                  hover=None, **kw):
         self.kind = kind
+        if height < 30:
+            height += 5                     # Thai letters are taller: without it they cover the edge of the button
         fill, hover_, txt, border = KINDS[kind]
         if color is not None:               # a main button in a colour of its own (the method's)
             fill, hover_, txt, border = color, hover or color, kw.pop("on", None) or WHITE, color

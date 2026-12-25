@@ -56,6 +56,62 @@ def test_two_line_cmc_and_warnings():
     assert f3["c_lo_end"] <= 0.9 * f3["cmc"] and f3["c_hi_start"] >= 1.1 * f3["cmc"]
 
 
+def test_crop_must_show_the_needle():
+    img, _true = cpd.synthetic_drop_image(gamma=72.0, bo=0.25, px_per_mm=60.0, seed=3)
+    assert cpd.needle_in_crop(img) == ""
+    ns = cpd.needle_scale(img, 1.239)
+    assert cpd.needle_in_crop(img[int(ns["y_tip"]) + 5:]) != ""          # the drop alone
+    assert cpd.needle_in_crop(img[:, (ns["xl"] + ns["xr"]) // 2:]) != ""  # half the drop
+    assert cpd.needle_in_crop(np.full((200, 200), 250, np.uint8)) != ""  # nothing
+
+
+def test_best_frame_takes_a_large_drop():
+    """Two drops that grow and fall, then a third: the frame found is late in the life of a drop."""
+    import os, tempfile, cv2
+    sizes = [0.04, 0.06, 0.08, 0.10, 0.12, 0.14, 0.16, 0.18]
+    imgs = []
+    for bo in sizes:                                    # same needle, larger Bond number = larger drop
+        im, _t = cpd.synthetic_drop_image(gamma=72.0, bo=bo, od_mm=0.5, px_per_mm=50.0, seed=4)
+        ns = cpd.needle_scale(im, 0.5); x0 = 210 - int((ns["xl"] + ns["xr"]) / 2)
+        c = np.full((420, 420), int(np.percentile(im, 90)), np.uint8)       # all needle tips are at the same row
+        c[:im.shape[0], x0:x0 + im.shape[1]] = im
+        imgs.append(c)
+    path = os.path.join(tempfile.mkdtemp(), "drops.avi")
+    w = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), 4.0, (420, 420))
+    seq = [k for _drop in range(3) for k in range(len(sizes)) for _hold in range(2)]
+    for k in seq:
+        w.write(cv2.cvtColor(imgs[k], cv2.COLOR_GRAY2BGR))
+    w.release()
+    k = cpd.best_frame(path, 0.5)
+    assert k is not None and seq[k] >= 5, "frame %s, size %s" % (k, None if k is None else seq[k])
+    blank = os.path.join(os.path.dirname(path), "blank.avi")
+    w = cv2.VideoWriter(blank, cv2.VideoWriter_fourcc(*"MJPG"), 4.0, (420, 420))
+    for _i in range(10):
+        w.write(np.full((420, 420, 3), 235, np.uint8))
+    w.release()
+    assert cpd.best_frame(blank, 0.5) is None
+
+
+def test_every_frame_counts_large_drops_only():
+    """gamma starts too low in each drop and jumps when it falls, as in a real video: only 80-95 % of life counts."""
+    recs = []
+    for n in range(4):
+        life = 100 if n < 3 else 40                     # the video ends while the fourth drop is still small
+        for k in range(life):
+            a = k / 99.0
+            recs.append(dict(t=len(recs) / 5.0, ok=True, gamma=60 + 12 * min(1, a / 0.7) + n, DE_mm=1.6 + 0.9 * a, Bo=0.2 * a))
+        if n < 3:
+            recs[-1]["gamma"] = 200.0
+            recs.append(dict(t=len(recs) / 5.0, ok=False, gamma=float("nan"), DE_mm=float("nan"), Bo=float("nan")))
+    d = cpd.drops_from_frames(recs)
+    assert [round(x["gamma"], 6) for x in d] == [72.0, 73.0, 74.0], d
+    one = cpd.drops_from_frames(recs[:100])
+    assert len(one) == 1 and abs(one[0]["gamma"] - 72) < 1e-6
+    still = [dict(t=k / 5.0, ok=True, gamma=50.0, DE_mm=2.5 + 0.01 * (k % 2), Bo=0.2) for k in range(50)]
+    assert len(cpd.drops_from_frames(still)) == 1       # a drop that hangs still is one drop
+    assert cpd.drops_from_frames([]) == []
+
+
 def test_outlier_rejection():
     recs = [dict(label="a", conc_mM=1.0, gamma_fit=v, DE_mm=3.0, S=0.7, rms_px=0.5, t=i) for i, v in enumerate([50.1, 50.3, 49.8, 50.0, 58.0, 50.2, 49.9])]
     r = cpd.summarise(recs, 1.5, 3.0)[0]

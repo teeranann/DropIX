@@ -4,8 +4,14 @@ A desktop app (Python · Tkinter · OpenCV · SciPy) for **drop-shape analysis**
 and videos: contact angle, **sliding angle** and surface tension. DropIX (Drop **I**mage e**X**plorer; formerly DropYod / YodYod: named YodYod until 26 November 2026, DropYod until 30 November 2026) is the
 successor of CASTA v2 (Contact Angle & Surface Tension Analyzer); everything CASTA v2 did is still here.
 
-**Version 1.1.3** (25 December 2026). Windows; Python 3.8 (32- or 64-bit) to 3.13.
+**Version 1.1.5** (25 December 2026). Windows; Python 3.8 (32- or 64-bit) to 3.13.
 
+1.1.5: TH / EN beside About changes the language of the window at once (tables, CSV files and plots stay English);
+A− / A+ change the size of the contents, which now follows the screen (85 % on 1600 × 900).
+"Every frame" (surface tension) reports the mean ± s.d. of the drops, each at 80–95 % of its life, instead of the
+mean of all frames, which also counted small and falling drops.
+1.1.4: surface tension: the frame to measure is found by itself; the crop step says to keep the needle in the box and
+checks it; the needle OD starts at 0.5 mm, a changed OD corrects the scale, and the batch takes the same OD.
 1.1.3: the Young–Laplace fit is about 10 times faster ("Every frame" and the batch). γ agrees with 1.1.2 within
 0.2 % on a real video, and within about 1 % for very small drops (Bo below 0.05), which are not reliable anyway.
 1.1.2: a sharp taskbar icon on Windows 7 (it was the 16 px icon stretched to 32 px).
@@ -37,7 +43,7 @@ Full screen, four panels, one bright colour per method (contact angle sky, surfa
   crop, the result); the step to do now is outlined in the method's colour and open; optional steps are marked.
   - Contact angle: open video → pick the frame → measure (Auto; crop or by hand folded) → every frame / compare fits
     (optional) → save.
-  - Surface tension: open video → pick the frame → crop (needle at the top) → needle and liquid → measure (Young–Laplace
+  - Surface tension: open video (the frame is chosen by itself) → crop (drop and needle) → needle and liquid → measure (Young–Laplace
     or two-diameter) → many videos → isotherm / CMC (optional) → save.
   - Sliding angle: open video → settings → find the sliding angle → several videos (optional) → save.
 - **Middle:** the original video with the player (top) and the analysed picture with the fit (bottom). A whole-video
@@ -53,7 +59,7 @@ Full screen, four panels, one bright colour per method (contact angle sky, surfa
   bigger one (×2 on a 4K screen).
 - **Scale:** opening another video clears the scale of the last one. The sliding-angle part takes its 1 mm from the
   video's own `_info.json` or drop volume.
-- Look: `dropix_theme.py` (every colour, radius, shadow and font of the app). Steps: `dropix_steps.py`. Results
+- Look: `dropix_theme.py` (every colour, radius, shadow and font of the app). Steps: `dropix_steps.py`. Thai texts: `dropix_lang.py`. Results
   column: `dropix_results.py`.
 - Fonts: Lexend and Noto Sans Thai Looped in `fonts/` (SIL Open Font License 1.1, the licences are beside them),
   loaded for DropIX only, never installed in Windows; without them the app uses Segoe UI.
