@@ -73,7 +73,7 @@ GUIDE = {
                "Scale: the needle width is measured to a fraction of a pixel and set equal to its outer diameter.",
                "The outline of the drop, to a fraction of a pixel, on both sides.",
                "Young–Laplace fit: the equation is solved for apex radius R₀ and shape factor β and fitted to all "
-               "edge points (least squares) → γ. Two-diameter: D_E and D_S are read and 1/H = a·S^b.",
+               "edge points (least squares), without the pieces where reflected light makes a notch in the edge → γ. Two-diameter: D_E and D_S are read and 1/H = a·S^b.",
                "Every drop: its start and its fall are found from its lowest point; γ is the mean of the drops ± s.d., each at 75–95 % of its life. Batch: many videos → γ against ln c → CMC."],
         symbols=[("γ", "surface tension (mN/m)"),
                  ("Δρ", "density of the liquid minus that of the air (kg/m³)"),

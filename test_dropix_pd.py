@@ -31,6 +31,41 @@ def test_outline_is_exact():
         assert np.abs(np.interp(zr[up], z, x) - xr[up]).max() < 1e-4, bo
 
 
+def test_reflected_light_does_not_pull_the_fit():
+    """Notches in the edge as in the videos of the lab (right shoulder, left side): γ stays, and they are left out."""
+    for scale, bo in ((112.0, 0.18), (50.0, 0.18), (112.0, 0.13)):
+        img, _t = cpd.synthetic_drop_image(gamma=72.0, bo=bo, od_mm=0.5, px_per_mm=scale, seed=1)
+        clean = cpd.profile(img, 0.5, px_per_mm=scale)
+        res0, _s = cpd.fit_profile(clean)
+        assert res0["skipped"] < 0.05, res0["skipped"]
+        p = dict(clean); z = (p["y_apex"] - p["y"]) / (p["xr"] - p["xl"]).max()
+        notch = lambda c, w, d: d * np.exp(-0.5 * ((z - c) / w) ** 2)
+        up = min(1.04, 0.88 * z.max())                      # the rows next to the needle are not fitted at all
+        p["xr"] = p["xr"] - notch(up, 0.02, 4.0)
+        p["xl"] = p["xl"] + notch(0.46, 0.01, 1.0) + notch(0.55, 0.01, 1.0) + notch(0.64, 0.01, 1.0)
+        res, _s = cpd.fit_profile(p)
+        assert abs(res["gamma_fit"] - res0["gamma_fit"]) < 0.4, (scale, bo, res["gamma_fit"], res0["gamma_fit"])
+        assert abs(res["DE_px"] - res0["DE_px"]) < 0.3 and abs(res["S"] - res0["S"]) < 0.005
+        assert 0.03 < res["skipped"] < 0.3 and len(cpd.overlay_points(p, res)["skipped"]) >= 3
+        worst = np.argmax(notch(up, 0.02, 4.0))
+        assert not p["used_r"][worst] and p["used_l"][worst]
+
+
+def test_a_bad_outline_is_still_a_poor_fit():
+    """An outline that is no hanging drop: leaving points out must not make it look like a good one."""
+    img, _t = cpd.synthetic_drop_image(gamma=72.0, bo=0.18, od_mm=0.5, px_per_mm=112.0, seed=1)
+    p = cpd.profile(img, 0.5, px_per_mm=112.0); z = np.linspace(0, 1, len(p["y"]))
+    p["xr"] = p["xr"] + 12 * np.sin(9 * z); p["xl"] = p["xl"] + 9 * np.cos(14 * z)
+    assert cpd.fit_profile(p)[0]["rms_px"] > 1.5
+
+
+def test_shared_outlines_are_as_good():
+    for bo in np.linspace(0.031, 0.5, 60):
+        (x, z), (xe, ze) = cpd.outline(bo), cpd.ba_profile(bo)
+        for up, most in ((ze < 2.0, 1e-6), (ze < 2.6, 3e-4)):              # the drop, and the sharp neck of a small one
+            assert np.abs(np.interp(ze[up], z, x) - xe[up]).max() < most, bo
+
+
 def test_two_diameter_constants():
     img, true = cpd.synthetic_drop_image(gamma=72.0, bo=0.30, px_per_mm=250.0, seed=2)
     res, prof = cpd.analyse_image(img, 1.239, 997.0)

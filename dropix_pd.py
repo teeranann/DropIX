@@ -11,7 +11,8 @@ inside and nothing else dark touches them).
 Public API (used by dropix.py)
   needle_scale(gray, od_mm)                  -> dict(px_per_mm, xl, xr, rows)
   analyse_image(gray, od_mm, drho, px_per_mm=None) -> (res, prof)
-  overlay_points(prof, res)                  -> dict(edges=[(x,y)...], fit=[(x,y)...], de=(...), ds=(...))
+  overlay_points(prof, res)                  -> dict(edges=[(x,y)...], fit=[(x,y)...], de=(...), ds=(...),
+                                                     skipped=[[(x,y)...]...])
   VideoReader(path)                          -> .n, .fps, .w, .h, .frame(i) (gray), .iter_small(width)
   detect_cycles(path, width, crop, progress) -> dict(times, apex, cycles=[(t0,t1)...], needle)
   batch_video(path, od_mm, drho, frac, max_cycles, crop, progress, label, conc) -> list of per-drop dicts
@@ -30,7 +31,8 @@ from scipy.optimize import least_squares
 # what each way of measuring the surface tension is (shown in the window next to it and on the result)
 METHOD_INFO = {
     "Young–Laplace fit": "Fits the whole outline of the hanging drop to the Young–Laplace equation: γ and the Bond "
-                         "number. Scale from the needle in the same picture. Recommended.",
+                         "number. Pieces of the edge with reflected light are left out (orange). Scale from the "
+                         "needle in the same picture. Recommended.",
     "Two-diameter": "γ from two widths: the widest (DE) and the one DE above the bottom (DS), with the Bashforth–Adams "
                     "table fit. A quick check; needs a scale.",
     "Every drop": "Finds where each drop starts and falls from the position of its lowest point, and fits only the "
@@ -245,7 +247,7 @@ def profile(img, needle_od_mm=1.239, blur=5, px_per_mm=None):
                 needle_w_px=nw, needle_x=(nl, nr), thr=thr, y_tip=y_tip, y_apex=y_apex)
 
 
-@functools.lru_cache(maxsize=16)
+@functools.lru_cache(maxsize=256)
 def ba_profile(bo, s_max=12.0):
     """Outline of a hanging drop (x, z in units of R0, from the apex up) for the Bond number bo.
 
@@ -269,42 +271,96 @@ def ba_profile(bo, s_max=12.0):
     return x, z
 
 
+BO_STEP = 0.01
+
+
+def outline(bo):
+    """ba_profile(bo), from the outlines at the four nearest multiples of BO_STEP (cubic in bo; within 1e-6 R0, and
+    3e-4 R0 in the sharp neck of a small drop). These are kept, so the many frames of a video share them instead of solving the equation some 50 times each."""
+    k = int(math.floor(bo / BO_STEP))
+    if k < 3:
+        return ba_profile(bo)
+    near = [ba_profile(round(j * BO_STEP, 6)) for j in (k - 1, k, k + 1, k + 2)]
+    ends = [z[-1] for _x, z in near]
+    if max(ends) - min(ends) > 0.1 * max(ends):           # an outline that closes next to one that does not
+        return ba_profile(bo)
+    u = bo / BO_STEP - k
+    w = (-u * (u - 1) * (u - 2) / 6, (u + 1) * (u - 1) * (u - 2) / 2, -(u + 1) * u * (u - 2) / 2, (u + 1) * u * (u - 1) / 6)
+    return sum(a * x for a, (x, _z) in zip(w, near)), sum(a * z for a, (_x, z) in zip(w, near))
+
+
+GLARE_PX = 0.25          # an edge point closer to the fit than this is never left out
+
+
 def fit_profile(prof, drho=997.0, exclude_top_frac=0.08):
-    """Least-squares fit of the Bashforth–Adams profile: parameters R0 (px), Bo, apex row."""
+    """Least-squares fit of the Bashforth–Adams outline to the left and the right edge: R0 (px), Bo, apex row, and the
+    axis (its column and a small slope).
+
+    Light reflected at the edge of a drop makes a notch in it, always at the same place, often on one side only. Up to
+    1.1.6 the half width was fitted, so a notch pulled the whole fit: γ was up to several mN/m off. Now the edge points
+    that lie far from the fit (3 robust s.d., at least GLARE_PX) are left out and the others are fitted again. When
+    this would take more than 40 % of the edge, the picture is bad, not the light: then all points stay, and the rms
+    shows it. prof gets used_l / used_r (which rows counted); res["skipped"] is the part of the edge left out."""
     y, xl, xr = prof["y"], prof["xl"], prof["xr"]
-    axis = np.median((xl + xr) / 2)
     r = (xr - xl) / 2
     n = len(y)
-    keep = slice(int(exclude_top_frac * n), n)
-    yk, rk = y[keep], r[keep]
+    top = int(exclude_top_frac * n)
+    yk, L, R = y[top:], xl[top:], xr[top:]
+    nk, ym = len(yk), float(yk.mean())
+    DE0 = 2 * r.max()
+    apex0, axis0 = prof["y_apex"] + 0.5, float(np.median((xl + xr) / 2))
+
+    def radius(p):
+        """Half width of the fitted outline in each row; nan above its end."""
+        xz, zz = outline(p[1])
+        z = (p[2] - yk) / p[0]
+        return np.where(z <= zz.max(), np.interp(z, zz, xz) * p[0], np.nan)
+
+    def off(p):
+        """How far each edge point is outside the fit (px): the left rows, then the right rows."""
+        rad, mid = radius(p), p[3] + p[4] * (yk - ym) / 100
+        return np.nan_to_num(np.r_[(mid - rad) - L, R - (mid + rad)], nan=50.0)
+
+    def fit(p, use, **kw):
+        return least_squares(lambda q: off(q)[use], p, x_scale=[DE0, 0.1, 1.0, 1.0, 1.0], max_nfev=200,
+                             bounds=([DE0 * 0.3, 0.005, apex0 - 30, axis0 - 20, -5], [DE0 * 3, 2.0, apex0 + 30, axis0 + 20, 5]), **kw)
+
+    every = np.ones(2 * nk, bool)
+    use = every
+    sol = fit([DE0 / 2 * 1.05, 0.25, apex0, axis0, 0.0], every, loss="soft_l1", f_scale=0.15, ftol=1e-3)      # rough; notches pull less
+    near = np.ones(2 * max(1, int(round(0.012 * nk))) + 1)                # a notch is a little wider than what sticks out
+    for k in range(6):
+        e = off(sol.x)
+        med = np.median(e[use])
+        far = np.abs(e - med) > max(3 * 1.4826 * np.median(np.abs(e[use] - med)), GLARE_PX)
+        keep = np.r_[np.convolve(far[:nk], near, "same") < 0.5, np.convolve(far[nk:], near, "same") < 0.5]
+        if keep.mean() < 0.6:
+            use = every
+            sol = fit(sol.x, use)
+            break
+        if k and (keep == use).all():
+            break
+        use = keep
+        sol = fit(sol.x, use, ftol=1e-6)
+    R0, bo, apex, axis, slope = sol.x
+    rms = math.sqrt(np.mean(sol.fun ** 2))
+    both = np.r_[np.ones(top, bool), use[:nk] & use[nk:]]
+    prof["used_l"], prof["used_r"] = np.r_[np.ones(top, bool), use[:nk]], np.r_[np.ones(top, bool), use[nk:]]
+    # the two widths, with the fit where the edge has a notch
+    rad = np.r_[r[:top], radius(sol.x)]
+    r = np.where(both | ~np.isfinite(rad), r, rad)
     DE_px = 2 * r.max()
     y_ds = prof["y_apex"] - DE_px
     DS_px = 2 * np.interp(y_ds, y, r) if y_ds > y.min() else np.nan
     S = DS_px / DE_px if np.isfinite(DS_px) else np.nan
-    R0_0 = DE_px / 2 * 1.05
-    apex0 = prof["y_apex"] + 0.5
-
-    def resid(p):
-        R0, bo, apex = p
-        xz, zz = ba_profile(bo)
-        z_exp = (apex - yk) / R0
-        m = z_exp <= zz.max()
-        r_th = np.interp(z_exp[m], zz, xz) * R0
-        res = np.full_like(rk, 50.0)
-        res[m] = r_th - rk[m]
-        return res
-    sol = least_squares(resid, [R0_0, 0.25, apex0],
-                        bounds=([DE_px * 0.3, 0.005, apex0 - 30], [DE_px * 3, 2.0, apex0 + 30]),
-                        x_scale=[DE_px, 0.1, 1.0], max_nfev=200)
-    R0, bo, apex = sol.x
-    rms = math.sqrt(np.mean(sol.fun ** 2))
     pxmm = prof["px_per_mm"]
     R0_m = R0 / pxmm * 1e-3
     gamma = drho * G * R0_m ** 2 / bo * 1e3
     DE_mm = DE_px / pxmm
     out = dict(gamma_fit=gamma, R0_mm=R0_m * 1e3, Bo=bo, rms_px=rms, DE_mm=DE_mm,
-               DS_mm=DS_px / pxmm if np.isfinite(DS_px) else np.nan, S=S, px_per_mm=pxmm, axis_px=axis,
-               n_rows=int(len(yk)), apex_fit=apex, DE_px=DE_px, DS_px=DS_px, y_ds=y_ds,
+               DS_mm=DS_px / pxmm if np.isfinite(DS_px) else np.nan, S=S, px_per_mm=pxmm, axis_px=float(axis),
+               axis_slope=float(slope) / 100, axis_row=ym, skipped=float(1 - use.mean()),
+               n_rows=int(nk), apex_fit=apex, DE_px=DE_px, DS_px=DS_px, y_ds=y_ds,
                cap_len_mm=math.sqrt(gamma * 1e-3 / (drho * G)) * 1e3)
     out["gamma_A_goy"] = two_diameter(DE_mm, S, drho, A_GOY, B_GOY) if np.isfinite(S) else np.nan
     out["gamma_A_exact"] = two_diameter(DE_mm, S, drho, A_EXACT, B_EXACT) if np.isfinite(S) else np.nan
@@ -335,7 +391,8 @@ def overlay_points(prof, res, step=1):
         yy = res["apex_fit"] - z * R0
         if yy < prof["y_tip"]:
             break
-        left.append((res["axis_px"] - xx * R0, yy)); right.append((res["axis_px"] + xx * R0, yy))
+        mid = res["axis_px"] + res["axis_slope"] * (yy - res["axis_row"])
+        left.append((mid - xx * R0, yy)); right.append((mid + xx * R0, yy))
     fit = left[::-1] + right
     y, xl, xr = prof["y"], prof["xl"], prof["xr"]
     i_eq = int(np.argmax(xr - xl))
@@ -344,7 +401,13 @@ def overlay_points(prof, res, step=1):
     if np.isfinite(res["DS_px"]):
         yd = res["y_ds"]
         ds = (float(np.interp(yd, y, xl)), float(yd), float(np.interp(yd, y, xr)), float(yd))
-    return dict(edges=edges, fit=fit, de=de, ds=ds)
+    skipped = []                                   # pieces of the edge the fit left out (reflected light)
+    for x, used in ((xl, prof["used_l"]), (xr, prof["used_r"])):
+        k = np.where(~used)[0]
+        for run in np.split(k, np.where(np.diff(k) > 1)[0] + 1):
+            if len(run) > 1:
+                skipped.append([(float(x[i]), float(y[i])) for i in run])
+    return dict(edges=edges, fit=fit, de=de, ds=ds, skipped=skipped)
 
 
 def needle_in_crop(gray, blur=5):
@@ -898,13 +961,16 @@ def summarise(records, rms_max=1.5, mad_k=None):
 
 # ----------------------------------------------------------------------------- rendering, quality checks, synthetic drops
 def render_overlay(gray, prof, res, pad=0.25):
-    """BGR image cropped around the drop: contour (green), fitted Young-Laplace profile (red), DE and DS."""
+    """BGR image cropped around the drop: contour (green; orange where the fit left it out), fitted
+    Young-Laplace profile (red), DE and DS."""
     bgr = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
     ov = overlay_points(prof, res)
     n = len(ov["edges"]) // 2
     for seg in (ov["edges"][:n], ov["edges"][n:]):
         pts = np.array([[int(round(x)), int(round(y))] for x, y in seg], np.int32).reshape(-1, 1, 2)
         cv2.polylines(bgr, [pts], False, (0, 200, 0), 2)
+    for seg in ov["skipped"]:
+        cv2.polylines(bgr, [np.array(seg).round().astype(np.int32).reshape(-1, 1, 2)], False, (0, 150, 255), 4)
     pts = np.array([[int(round(x)), int(round(y))] for x, y in ov["fit"]], np.int32).reshape(-1, 1, 2)
     cv2.polylines(bgr, [pts], False, (0, 0, 255), 2)
     x1, y1, x2, y2 = [int(round(v)) for v in ov["de"]]; cv2.line(bgr, (x1, y1), (x2, y2), (60, 20, 255), 2)

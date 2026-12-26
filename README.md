@@ -4,7 +4,14 @@ A desktop app (Python · Tkinter · OpenCV · SciPy) for **drop-shape analysis**
 and videos: contact angle, **sliding angle** and surface tension. DropIX (Drop **I**mage e**X**plorer; formerly DropYod / YodYod: named YodYod until 26 November 2026, DropYod until 30 November 2026) is the
 successor of CASTA v2 (Contact Angle & Surface Tension Analyzer); everything CASTA v2 did is still here.
 
-**Version 1.1.6** (26 December 2026). Windows; Python 3.8 (32- or 64-bit) to 3.13.
+**Version 1.1.7** (26 December 2026). Windows; Python 3.8 (32- or 64-bit) to 3.13.
+
+1.1.7: reflected light no longer pulls the Young–Laplace fit of a hanging drop. A reflection at the edge makes a notch, at
+the same place in every drop; the pieces of the edge that lie far from the fit are now left out (drawn in orange, and
+"edge left out (glare)" in the result), and the left and the right edge are fitted on their own with one axis. On synthetic
+drops with such notches the error they add falls from several mN/m to about 0.2 mN/m. **γ of videos with reflections changes**: on
+the videos of the lab it is 0.2–1.2 mN/m lower than with 1.1.6, so measure a series again with one version.
+The outlines are shared between the frames, so the fits of a video are several times faster.
 
 1.1.6: surface tension of a video of many drops ("Every drop", before: "Every frame"):
 - All frames of the video in one picture, with a box drawn around the largest drop and its needle: check it, press Crop.

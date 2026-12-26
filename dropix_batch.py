@@ -239,7 +239,7 @@ class BatchWindow(tk.Frame):
         if not f:
             return
         keys = ["label", "conc_mM", "cycle_i", "n_cycles", "t", "t0", "t1", "cycle_s", "frac", "age_s", "gamma_fit", "gamma_A_exact",
-                "gamma_A_goy", "DE_mm", "DS_mm", "S", "Bo", "R0_mm", "rms_px", "px_per_mm", "needle_w_px", "n_rows", "cap_len_mm", "video"]
+                "gamma_A_goy", "DE_mm", "DS_mm", "S", "Bo", "R0_mm", "rms_px", "skipped", "px_per_mm", "needle_w_px", "n_rows", "cap_len_mm", "video"]
         with open(f, "w", newline="", encoding="utf8") as fh:
             w = csv.DictWriter(fh, fieldnames=keys, extrasaction="ignore"); w.writeheader(); w.writerows(self.records)
         self.log("saved " + f)

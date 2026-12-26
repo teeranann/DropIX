@@ -188,6 +188,7 @@ TH = {
     'last': 'ค่าสุดท้าย',
     'min / max': 'ต่ำสุด / สูงสุด',
     's.d. of the drops': 's.d. ระหว่างหยด',
+    'edge left out (glare)': 'ขอบที่ไม่นับ (แสงสะท้อน)',
     'drops': 'จำนวนหยด',
     'drops (nd)': 'จำนวนหยด (nd)',
     'frames (n)': 'จำนวนเฟรม (n)',
@@ -396,8 +397,8 @@ TH = {
     'No fit gave an angle': 'ไม่มีวิธีฟิตใดหามุมได้',
     'Set B1, B2 and press Apply Baseline in the main window first':
         'ตั้ง B1, B2 แล้ว|กด "ใช้|เส้น|ฐาน|นี้" ใน|หน้า|หลัก|ก่อน',
-    'Fits the whole outline of the hanging drop to the Young–Laplace equation: γ and the Bond number. Scale from the needle in the same picture. Recommended.':
-        'ฟิต|ขอบ|ทั้งหมด|ของ|หยด|แขวน|กับ|สมการ Young–Laplace ได้ γ และ Bond number สเกล|มาจาก|เข็ม|ใน|ภาพ|เดียวกัน แนะนำ|ให้|ใช้|วิธี|นี้',
+    'Fits the whole outline of the hanging drop to the Young–Laplace equation: γ and the Bond number. Pieces of the edge with reflected light are left out (orange). Scale from the needle in the same picture. Recommended.':
+        'ฟิต|ขอบ|ทั้งหมด|ของ|หยด|แขวน|กับ|สมการ Young–Laplace ได้ γ และ Bond number ไม่|นับ|ขอบ|ช่วง|ที่|มี|แสง|สะท้อน (สี|ส้ม) สเกล|มาจาก|เข็ม|ใน|ภาพ|เดียวกัน แนะนำ|ให้|ใช้|วิธี|นี้',
     'γ from two widths: the widest (DE) and the one DE above the bottom (DS), with the Bashforth–Adams table fit. A quick check; needs a scale.':
         'หา γ จาก|ความ|กว้าง|สอง|ค่า: จุด|กว้าง|สุด (DE) และ|ที่|ระยะ DE เหนือ|ก้น|หยด (DS) โดย|ใช้|ค่า|จาก|ตาราง Bashforth–Adams ใช้|ตรวจสอบ|เร็ว ๆ และ|ต้อง|มี|สเกล',
     'Finds where each drop starts and falls from the position of its lowest point, and fits only the frames at 75–95 % of its life, when it is large and still at rest. The result is the mean of the drops ± s.d. (nd = drops, n = frames).':
@@ -477,8 +478,8 @@ TH = {
         'สเกล: วัด|ความ|กว้าง|เข็ม|ละเอียด|กว่า|หนึ่ง|พิกเซล แล้ว|เทียบ|กับ OD ของ|เข็ม',
     'The outline of the drop, to a fraction of a pixel, on both sides.':
         'หา|ขอบ|หยด|ทั้งสอง|ข้าง ละเอียด|กว่า|หนึ่ง|พิกเซล',
-    'Young–Laplace fit: the equation is solved for apex radius R₀ and shape factor β and fitted to all edge points (least squares) → γ. Two-diameter: D_E and D_S are read and 1/H = a·S^b.':
-        'ฟิต Young–Laplace: แก้|สมการ|หา|รัศมี|ที่|ยอด R₀ และ|ตัวแปร|รูปทรง β แล้ว|ฟิต|กับ|จุด|ขอบ|ทั้งหมด (least squares) → γ แบบ|สอง|เส้นผ่านศูนย์กลาง: อ่าน D_E และ D_S แล้ว 1/H = a·S^b',
+    'Young–Laplace fit: the equation is solved for apex radius R₀ and shape factor β and fitted to all edge points (least squares), without the pieces where reflected light makes a notch in the edge → γ. Two-diameter: D_E and D_S are read and 1/H = a·S^b.':
+        'ฟิต Young–Laplace: แก้|สมการ|หา|รัศมี|ที่|ยอด R₀ และ|ตัวแปร|รูปทรง β แล้ว|ฟิต|กับ|จุด|ขอบ|ทั้งหมด (least squares) ยกเว้น|ช่วง|ที่|แสง|สะท้อน|ทำ|ให้|ขอบ|บุ๋ม → γ แบบ|สอง|เส้นผ่านศูนย์กลาง: อ่าน D_E และ D_S แล้ว 1/H = a·S^b',
     'Every drop: its start and its fall are found from its lowest point; γ is the mean of the drops ± s.d., each at 75–95 % of its life. Batch: many videos → γ against ln c → CMC.':
         'ทุก|หยด: หา|จุด|เริ่ม|และ|จุด|หลุด|จาก|ปลาย|หยด γ คือ|ค่าเฉลี่ย|ราย|หยด ± s.d. วัด|ที่ 75–95 % ของ|อายุ|แต่ละ|หยด Batch: หลาย|วิดีโอ → γ กับ ln c → CMC',
     'surface tension (mN/m)': 'แรงตึงผิว (mN/m)',

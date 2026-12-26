@@ -31,7 +31,7 @@ try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BUU.Chemistr
 except Exception: pass
 
 # --- Theme ---
-APP_VERSION = "1.1.6"
+APP_VERSION = "1.1.7"
 APP_TITLE = "DropIX — drop shape analysis software V." + APP_VERSION + " (contact angle · sliding angle · surface tension) (Copyright © 2026)"
 CANVAS_W = 900
 CANVAS_H = int(CANVAS_W * 3 / 4)
@@ -2676,6 +2676,8 @@ class DropIXApp:
         for seg in (ov["edges"][:n], ov["edges"][n:]):
             pts = [c for x, y in seg for c in self._to_canvas(x, y)]
             if len(pts) >= 4: self.cv_res.create_line(*pts, fill="#00C853", width=2, tags="ov_st")
+        for seg in ov["skipped"]:
+            self.cv_res.create_line(*[c for x, y in seg for c in self._to_canvas(x, y)], fill="#FF9100", width=5, tags="ov_st")
         pts = [c for x, y in ov["fit"] for c in self._to_canvas(x, y)]
         if len(pts) >= 4: self.cv_res.create_line(*pts, fill=THEME["line_fit"], width=2, dash=(6, 3), tags="ov_st")
         x1, y1, x2, y2 = ov["de"]; a = self._to_canvas(x1, y1); b = self._to_canvas(x2, y2)
@@ -2686,10 +2688,11 @@ class DropIXApp:
         self.cv_res.delete("ui_scale_txt")
         self._update_scale_label()
         self.export_data_st = {"Scale": f"{res['px_per_mm']:.2f}", "De": f"{res['DE_mm']:.4f}", "Ds": f"{res['DS_mm']:.4f}", "S": f"{res['S']:.4f}",
-                               "ST": f"{res['gamma_fit']:.3f}", "Bo": f"{res['Bo']:.4f}", "R0": f"{res['R0_mm']:.4f}", "rms": f"{res['rms_px']:.3f}",
+                               "ST": f"{res['gamma_fit']:.3f}", "Bo": f"{res['Bo']:.4f}", "R0": f"{res['R0_mm']:.4f}", "rms": f"{res['rms_px']:.3f}", "skipped": f"{res['skipped']:.3f}",
                                "ST_A_exact": f"{res['gamma_A_exact']:.3f}", "ST_A_goy": f"{res['gamma_A_goy']:.3f}", "route": "B"}
         self._report("ST", f"{res['gamma_fit']:.2f} mN/m", "Young–Laplace fit",
                      [("Bo", f"{res['Bo']:.4f}"), ("R0", f"{res['R0_mm']:.4f} mm"), ("fit rms", f"{res['rms_px']:.2f} px"),
+                      ("edge left out (glare)", f"{100 * res['skipped']:.0f} %"),
                       ("De / Ds / S", f"{res['DE_mm']:.3f} / {res['DS_mm']:.3f} mm / {res['S']:.3f}"),
                       ("two-diameter", f"{res['gamma_A_exact']:.2f} (exact a, b), {res['gamma_A_goy']:.2f} (Goy 2017) mN/m"),
                       ("Δρ", f"{drho:g} kg/m³"), ("scale", f"{res['px_per_mm']:.2f} px/mm (needle {od:g} mm)")],
